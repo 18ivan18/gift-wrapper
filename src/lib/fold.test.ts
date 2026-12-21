@@ -50,4 +50,27 @@ describe.each(SHEETS)('%s', (_name, o: Sheet) => {
         expect(onSide).toBe(true);
       }
   });
+
+  it('the ends close: every flap lies flat on the end face and no hole is left', () => {
+    const flat = pieces(o).filter((p) => p.end === 1).map((p) => p.corners.map((c) => place(o, p, c, LAST_STEP, 0)));
+    for (const [x, y, z] of flat.flat()) {
+      expect(z).toBeCloseTo(o.length / 2, 6);
+      expect(Math.abs(x)).toBeLessThan(o.width / 2 + 1e-6);
+      expect(y).toBeGreaterThan(-1e-6);
+      expect(y).toBeLessThan(o.height + 1e-6);
+    }
+    const covers = (polygon: P3[], x: number, y: number) => {
+      const sides = polygon.map(([ax, ay], i) => {
+        const [bx, by] = polygon[(i + 1) % polygon.length];
+        return (bx - ax) * (y - ay) - (by - ay) * (x - ax);
+      });
+      return sides.every((v) => v >= -1e-9) || sides.every((v) => v <= 1e-9);
+    };
+    for (let i = 0.5; i < 24; i++)
+      for (let j = 0.5; j < 24; j++) {
+        const x = (i / 24 - 0.5) * o.width;
+        const y = (j / 24) * o.height;
+        expect(flat.some((polygon) => covers(polygon, x, y))).toBe(true);
+      }
+  });
 });

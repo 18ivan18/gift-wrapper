@@ -76,7 +76,7 @@ export default function Station() {
           <strong>{cmUp(sheet.around)} × {cmUp(sheet.along)} cm</strong>
           <span>{cmUp(sheet.cut)} cm of roll · {Math.ceil(sheet.area)} cm² of paper for a {Math.ceil(boxArea(dims))} cm² box</span>
         </div>
-        {!sheet.fits && <p className="warn">This roll is too narrow. You need one at least {cmUp(acrossSize(sheet))} cm wide, or two sheets taped together.</p>}
+        {!sheet.fits && <p className="warn">This roll is too narrow. You need one at least {cmUp(acrossSize(sheet))} cm wide, or several sheets taped together.</p>}
 
         {options.length > 1 && (
           <>

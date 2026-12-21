@@ -3,6 +3,17 @@ import { foldLines, pieces, type P2 } from '../lib/fold';
 import { acrossSize, type Sheet } from '../lib/sheet';
 import { cm } from '../lib/format';
 
+/** Every edge between two pieces once: drawn twice, the dashes would fill each other's gaps. */
+function folds(o: Sheet): P2[][] {
+  const unique = new Map<string, P2[]>();
+  for (const { corners } of pieces(o))
+    corners.forEach((a, i) => {
+      const ends = [a, corners[(i + 1) % corners.length]].sort((p, q) => p[0] - q[0] || p[1] - q[1]);
+      unique.set(ends.flat().map((v) => v.toFixed(4)).join(), ends);
+    });
+  return [...unique.values()];
+}
+
 export default function CutPlan({ sheet: o, rollWidth }: { sheet: Sheet; rollWidth: number }) {
   const across = acrossSize(o);
   const high = Math.max(rollWidth, across);
@@ -21,7 +32,7 @@ export default function CutPlan({ sheet: o, rollWidth }: { sheet: Sheet; rollWid
       aria-label={`Cutting plan: a sheet of ${cm(o.around)} by ${cm(o.along)} cm, using ${cm(o.cut)} cm of the roll`} fontSize={3 * u}>
       <rect className="plan-roll" width={wide} height={rollWidth} />
       <rect className="plan-sheet" width={o.cut} height={across} />
-      {pieces(o).map((p, i) => <polygon key={i} className="plan-fold" points={path(p.corners)} />)}
+      {folds(o).map((ends, i) => <polyline key={i} className="plan-fold" points={path(ends)} />)}
       <polygon className="plan-box" points={path([[left, -half], [right, -half], [right, half], [left, half]])} />
       <text x={bx} y={by} textAnchor="middle" dominantBaseline="middle">box here</text>
       <line className="plan-cut" x1={o.cut} x2={o.cut} y1={-3 * u} y2={high} />
