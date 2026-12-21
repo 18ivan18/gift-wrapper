@@ -2,8 +2,10 @@ import { useMemo, useState } from 'react';
 import { cm, cmUp } from '../lib/format';
 import { PATTERNS } from '../lib/patterns';
 import { acrossSize, boxArea, sheetOptions, type Dims } from '../lib/sheet';
+import { steps } from '../lib/steps';
 import CutPlan from './CutPlan';
 import Scene from './Scene';
+import Steps from './Steps';
 
 const FIELDS = {
   x: { label: 'x', min: 1, max: 200 },
@@ -23,6 +25,7 @@ export default function Station() {
   const [text, setText] = useState(() => Object.fromEntries(Object.entries(START).map(([k, v]) => [k, String(v)])) as Record<Field, string>);
   const [values, setValues] = useState(START);
   const [choice, setChoice] = useState(0);
+  const [progress, setProgress] = useState(0);
   const [pattern, setPattern] = useState(PATTERNS[0]);
 
   const isValid = (field: Field, raw: string) => {
@@ -55,7 +58,8 @@ export default function Station() {
   return (
     <div className="station">
       <section className="stage" aria-label="3D view">
-        <Scene sheet={sheet} pattern={pattern} progress={0} />
+        <Scene sheet={sheet} pattern={pattern} progress={progress} />
+        <Steps steps={steps(sheet)} progress={progress} onProgress={setProgress} />
       </section>
 
       <aside className="panel">

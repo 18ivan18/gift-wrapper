@@ -74,3 +74,12 @@ button[aria-pressed='true'] { border-color: var(--accent); background: var(--acc
 .plan-box { fill: rgba(201, 160, 108, 0.45); stroke: var(--ink); stroke-width: 1.5; }
 .plan-cut { stroke: var(--warn); stroke-width: 2; stroke-dasharray: 9 5; }
 .plan-note { fill: var(--ink-soft); }
+
+.steps { padding: 0.9rem 1.1rem 1rem; border-top: 1px solid var(--line); background: var(--surface); }
+.steps-bar { display: flex; align-items: center; gap: 0.9rem; }
+.steps-bar input { flex: 1; min-width: 0; accent-color: var(--accent); }
+.play { min-width: 5.2rem; padding: 0.4rem 0.9rem; border: 1px solid var(--ink); border-radius: 999px; background: var(--ink); color: var(--bg); font-weight: 700; cursor: pointer; }
+.steps ol { display: flex; flex-wrap: wrap; gap: 0.3rem; margin: 0.6rem 0; padding: 0; list-style: none; }
+.steps li button { padding: 0.25rem 0.6rem; border: 1px solid transparent; border-radius: 8px; background: none; font-size: 0.82rem; color: var(--ink-soft); cursor: pointer; }
+.steps li button[aria-current] { border-color: var(--accent); background: var(--accent-soft); color: var(--ink); font-weight: 600; }
+.steps p { margin: 0; min-height: 3em; }
