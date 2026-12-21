@@ -1,12 +1,12 @@
 # Gift Wrapper
 
-Type in the size of a box, a cylinder or a bottle and get the sheet of wrapping paper it needs, where to cut it from the roll, and a 3D view that folds it step by step.
+Type in the size of a box, a cylinder, a bottle or something soft and get the sheet of wrapping paper it needs, where to cut it from the roll, and a 3D view that folds it step by step.
 
 **Try it: https://18ivan18.github.io/gift-wrapper/**
 
 ![A box being wrapped in striped paper, with its measurements and the sheet to cut](docs/screenshot.png)
 
-The address bar always holds a link to the gift you typed in, for example `?shape=cylinder&diameter=5&height=60&pattern=dots`. **Copy link** copies it.
+The address bar always holds a link to the gift you typed in, for example `?shape=cylinder&diameter=5&height=60&pattern=dots`. **Copy link** copies it. A way to wrap it other than the best one is in the link too: `tube=20` for a box, `way=box` or `way=pouch` for something soft.
 
 ## Run it
 
@@ -41,8 +41,18 @@ The `flap` is that of a cylinder. The `outline` is the way up the side of the bo
 
 Rolling and pleating a bottle use the cylinder's exact folds. The gather is approximate, as real paper crumples there: every second edge of the tube moves in to the neck and the others fold out, which keeps the width of the paper and never stretches its length; only the outer folds come out a little too short.
 
+Something soft, like a sweater, a scarf or a plush toy, goes into a paper pouch or into a box. As a rule of thumb the app recommends the pouch when the gift is at most a third as thick as it is wide, since thicker things make a lumpy pouch. The box it suggests is 1 cm bigger each way, rounded up to whole centimetres, and is wrapped like any other box.
+
+The pouch is an envelope from one sheet: fold both sides over into a flat tube with a seam at the back, fold the bottom up and tape it, slide the gift in and fold the top over. The empty pouch is `width + thickness + 2 cm` wide and `length + thickness + 2 cm` long: two layers of that width go around the gift, each end closes at half its thickness, and the 2 cm are room to slide it in. The sheet is:
+
+- around it: `2 × pouch width + seam overlap`
+- along it: `pouch length + 2 × fold`, where `fold = 3 cm + end overlap`, at most half the pouch
+
+Folding the empty pouch is exact. The bulge of the filled one is approximate: the paper keeps its width, and its length along the middle, but comes out too short near the corners, where real paper crumples.
+
 - `src/lib/sheet.ts`: the paper calculator
-- `src/lib/fold.ts` (box), `src/lib/roll.ts` (cylinder) and `src/lib/bottle.ts` (bottle, on top of the cylinder): the fold lines, and where the paper is at every moment
+- `src/lib/fold.ts` (box), `src/lib/roll.ts` (cylinder), `src/lib/bottle.ts` (bottle, on top of the cylinder) and `src/lib/pouch.ts` (soft): the fold lines, and where the paper is at every moment
+- `src/lib/ways.ts`: the ways to wrap each shape, best first
 - `src/lib/wrap.ts`: what the views need to know about any shape
 - `src/lib/form.ts`: the sizes to ask for, their limits and starting values, and each shape's calculator
 - `src/lib/link.ts`: reading and writing the shareable link

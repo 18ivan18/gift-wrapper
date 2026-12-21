@@ -1,9 +1,10 @@
 // One view of a wrapped gift for the scene, the cutting plan and the steps, whatever its shape.
 import { bottleFolder, bottleForm, bottlePieces, bottlePose, bottleRoll, innerForm, BOTTLE_STEP, tieLine, tieRing } from './bottle';
 import { foldLines, pieces, place, type P2, type P3 } from './fold';
+import { itemOutline, pouchFolder, pouchPieces, pouchPose } from './pouch';
 import { apothem, cornerRadius, pose, ROLL_STEP, rollPieces, rollPlace, type Pose } from './roll';
-import type { BottleSheet, BoxSheet, CylinderSheet, Sheet } from './sheet';
-import { bottleSteps, boxSteps, cylinderSteps, type Step } from './steps';
+import type { BottleSheet, BoxSheet, CylinderSheet, PouchSheet, Sheet } from './sheet';
+import { bottleSteps, boxSteps, cylinderSteps, pouchSteps, type Step } from './steps';
 
 /** A flat piece of the sheet, the lines to draw on it, and where its points are in 3D. */
 export interface Part {
@@ -23,6 +24,8 @@ export interface Wrap {
   size: P3;
   /** A round gift, turned around the axis of the tube: its side as [z, radius], from the +z end. A box when missing. */
   turned?: { side: P2[]; sides: number; color?: number };
+  /** A soft gift: its size across, up and along. */
+  soft?: P3;
   /** Its middle, once it has been put down. */
   pose: (progress: number) => Pose;
   /** The stickers over the pleats: how big, and how far they are on. */
@@ -53,6 +56,15 @@ function wrapBox(o: BoxSheet): Wrap {
     pose: () => ({ x: 0, y: o.height / 2, turn: 0 }),
     folds: [...unique.values()],
     spot: { from: [left, -o.length / 2], to: [right, o.length / 2], label: 'box here' },
+  };
+}
+
+/** Every point of the paper is asked for at the same moment, so one folder at a time is enough. */
+function latest<T>(make: (progress: number) => T): (progress: number) => T {
+  let now = { progress: 0, value: make(0) };
+  return (progress) => {
+    if (progress !== now.progress) now = { progress, value: make(progress) };
+    return now.value;
   };
 }
 
@@ -90,12 +102,7 @@ function wrapBottle(o: BottleSheet): Wrap {
   const edge = o.around / 2;
   const tube = bottleRoll(o).length;
   const thin = slack(tube, o.diameter);
-  // Every point of the paper is asked for at the same moment, so one folder at a time is enough.
-  let now = { progress: 0, place: bottleFolder(o, 0) };
-  const folder = (progress: number) => {
-    if (progress !== now.progress) now = { progress, place: bottleFolder(o, progress) };
-    return now.place;
-  };
+  const folder = latest((progress) => bottleFolder(o, progress));
   // Gathered paper lies on the shoulder and the neck, so the bottle is drawn slimmer than a cylinder, and with room for the base under it.
   const slim = innerForm(o).side.map(([h, r]): P2 => [tube / 2 - Math.max(h, 3 * thin), Math.max(r - 2 * thin, r * 0.8)]);
   const tie = tieRing(o);
@@ -124,10 +131,29 @@ function wrapBottle(o: BottleSheet): Wrap {
   };
 }
 
+function wrapPouch(o: PouchSheet): Wrap {
+  const folder = latest((progress) => pouchFolder(o, progress));
+  const [length, width, thickness] = o.item;
+  const [side, end] = [o.width / 2, o.length / 2];
+  return {
+    parts: pouchPieces(o).map((piece): Part => ({ corners: piece.corners, lines: piece.lines, covered: piece.covered, at: (p, progress) => folder(progress)(piece, p) })),
+    steps: pouchSteps(o),
+    size: [o.width, thickness, o.length],
+    soft: [width, thickness, length],
+    pose: (progress) => pouchPose(o, progress),
+    folds: [
+      ...[-side, side].map((s): P2[] => [[s, -o.along / 2], [s, o.along / 2]]),
+      ...[-end, end].map((t): P2[] => [[-o.around / 2, t], [o.around / 2, t]]),
+    ],
+    spot: { from: [-width / 2, -length / 2], to: [width / 2, length / 2], label: 'gift inside', outline: itemOutline(o) },
+  };
+}
+
 export function wrap(o: Sheet): Wrap {
   switch (o.shape) {
     case 'box': return wrapBox(o);
     case 'cylinder': return wrapCylinder(o);
     case 'bottle': return wrapBottle(o);
+    case 'pouch': return wrapPouch(o);
   }
 }

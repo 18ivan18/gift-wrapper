@@ -1,5 +1,5 @@
 // How much paper a gift needs: a tube around it, then folded ends (box), pleated ends (cylinder),
-// or a pleated base and a gathered neck (bottle). All lengths are in cm.
+// a pleated base and a gathered neck (bottle), or a pouch (something soft). All lengths are in cm.
 import { bottleForm } from './bottle';
 
 export type Dims = [number, number, number];
@@ -55,7 +55,16 @@ export interface BottleSheet extends Tube {
   ruffle: number;
 }
 
-export type Sheet = BoxSheet | CylinderSheet | BottleSheet;
+/** `length` is that of the closed pouch, `flap` what is folded over at each end. */
+export interface PouchSheet extends Cut {
+  shape: 'pouch';
+  /** Of the pouch lying flat and empty. */
+  width: number;
+  /** Length, width and thickness of what goes in, from the longest to the shortest. */
+  item: Dims;
+}
+
+export type Sheet = BoxSheet | CylinderSheet | BottleSheet | PouchSheet;
 
 /** Puts across the roll whichever side fits and leaves the shorter cut. */
 function layOut(around: number, along: number, rollWidth: number) {
@@ -121,6 +130,28 @@ export function bottleSheet(diameter: number, length: number, s: Settings): Bott
   const ruffle = ruffleLength(diameter);
   return { shape: 'bottle', length, ruffle, ...t, ...layOut(t.around, t.flap + bottleForm(diameter, length).outline + ruffle, s.rollWidth) };
 }
+
+/** Room in a pouch, in cm, both across and along: enough to slide the item in without tearing the paper. */
+const POUCH_EASE = 2;
+/** The least that is folded over at an end of a pouch, to hold with tape. The end overlap comes on top. */
+const POUCH_FOLD = 3;
+
+/**
+ * Two flat layers must go around the item. Around it is at most `2 x (width + thickness)`, so half of that is the
+ * width of the flat pouch. The same goes for its length, as each end closes at half the item's thickness.
+ */
+export function pouchSheet(size: Dims, s: Settings): PouchSheet {
+  const item = [...size].sort((a, b) => b - a) as Dims;
+  const [long, wide, thick] = item;
+  const width = wide + thick + POUCH_EASE;
+  const length = long + thick + POUCH_EASE;
+  const seam = Math.min(s.seam, width);
+  const flap = Math.min(POUCH_FOLD + s.endOverlap, length / 2);
+  return { shape: 'pouch', item, width, length, seam, flap, ...layOut(2 * width + seam, length + 2 * flap, s.rollWidth) };
+}
+
+/** Inside of a box for something soft: a little room, then up to whole centimetres. */
+export const boxFor = (size: Dims): Dims => size.map((n) => Math.ceil(n + 1 - 1e-9)).sort((a, b) => b - a) as Dims;
 
 export const acrossSize = (o: Sheet): number => (o.across === 'around' ? o.around : o.along);
 

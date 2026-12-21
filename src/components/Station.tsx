@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
 import { FIELDS, isValid, PAPER_FIELDS, perField, SHAPES, type Field, type Shape } from '../lib/form';
-import { cm, cmUp } from '../lib/format';
+import { cmUp } from '../lib/format';
 import { readLink, writeLink } from '../lib/link';
 import { PATTERNS } from '../lib/patterns';
-import { acrossSize, type Sheet } from '../lib/sheet';
+import { acrossSize } from '../lib/sheet';
+import { TUBE, type Way } from '../lib/ways';
 import { wrap } from '../lib/wrap';
 import CopyLink from './CopyLink';
 import CutPlan from './CutPlan';
@@ -19,31 +20,38 @@ export default function Station() {
   const [text, setText] = useState(() => perField((f) => String(start.values[f])));
   const [values, setValues] = useState(start.values);
   const [shape, setShape] = useState(start.shape);
-  /** The side the tube runs along, if another way than the best one was picked. */
-  const [tube, setTube] = useState(start.tube);
-  const [progress, setProgress] = useState(0);
+  /** The id of the way to wrap it, if another one than the best was picked. */
+  const [wayId, setWayId] = useState(start.way);
+  /** How far it is folded, and which kind of folding that is: another kind starts from the flat sheet. */
+  const [folded, setFolded] = useState({ kind: '', progress: 0 });
   const [pattern, setPattern] = useState(() => PATTERNS.find((p) => p.id === start.pattern)!);
 
   const edit = (field: Field, raw: string) => {
     setText((t) => ({ ...t, [field]: raw }));
     if (!isValid(field, raw)) return;
     setValues((v) => ({ ...v, [field]: Number(raw) }));
-    setTube(null);
+    // The sides of a box are new ways now, a pouch is still a pouch.
+    setWayId((id) => (id?.startsWith(TUBE) ? null : id));
   };
 
   const pick = (next: Shape) => {
     if (next === shape) return;
     setShape(next);
-    setTube(null);
+    setWayId(null);
     setProgress(0);
   };
 
-  const options = useMemo<Sheet[]>(() => SHAPES[shape].sheets(values), [shape, values]);
+  const ways = useMemo<Way[]>(() => SHAPES[shape].ways(values), [shape, values]);
   const giftArea = SHAPES[shape].area(values);
-  const sheet = options.find((o) => o.length === tube) ?? options[0];
+  const way = ways.find((w) => w.id === wayId) ?? ways[0];
+  const { sheet } = way;
   const wrapped = useMemo(() => wrap(sheet), [sheet]);
 
-  const query = writeLink({ shape, values, pattern: pattern.id, tube: sheet === options[0] ? null : sheet.length });
+  const kind = `${shape} ${sheet.shape}`;
+  const progress = folded.kind === kind ? folded.progress : 0;
+  const setProgress = (p: number) => setFolded({ kind, progress: p });
+
+  const query = writeLink({ shape, values, pattern: pattern.id, way: way === ways[0] ? null : way.id });
   useEffect(() => {
     if (query === location.search) return;
     const timer = setTimeout(() => history.replaceState(history.state, '', location.pathname + query + location.hash), LINK_DELAY);
@@ -66,7 +74,7 @@ export default function Station() {
     <div className="station">
       <section className="stage" aria-label="3D view">
         <Scene sheet={sheet} wrap={wrapped} pattern={pattern} progress={progress} />
-        <Steps key={shape} steps={wrapped.steps} progress={progress} onProgress={setProgress} />
+        <Steps key={kind} steps={wrapped.steps} progress={progress} onProgress={setProgress} />
       </section>
 
       <aside className="panel">
@@ -79,7 +87,8 @@ export default function Station() {
           <div className="result" aria-live="polite">
             <span>Cut a sheet of</span>
             <strong>{cmUp(sheet.around)} × {cmUp(sheet.along)} cm</strong>
-            <span>{cmUp(sheet.cut)} cm of roll · {Math.ceil(sheet.area)} cm² of paper for a {Math.ceil(giftArea)} cm² {shape}</span>
+            <span>{cmUp(sheet.cut)} cm of roll · {Math.ceil(sheet.area)} cm² of paper for a {Math.ceil(giftArea)} cm² {SHAPES[shape].noun}</span>
+            {way.first && <b>{way.first}</b>}
         </div>
         {!sheet.fits && <p className="warn">This roll is too narrow. You need one at least {cmUp(acrossSize(sheet))} cm wide, or several sheets taped together.</p>}
         <CopyLink query={query} />
@@ -92,13 +101,14 @@ export default function Station() {
             {PATTERNS.map((p) => <button key={p.id} type="button" aria-pressed={p === pattern} onClick={() => setPattern(p)}>{p.name}</button>)}
         </div>
 
-        {options.length > 1 && (
+        {ways.length > 1 && (
           <>
             <h2>Ways to wrap it</h2>
             <div className="options">
-              {options.map((o, i) => (
-                <button key={o.length} type="button" aria-pressed={o === sheet} onClick={() => setTube(o.length)}>
-                  <b>Tube along the {cm(o.length)} cm side{i === 0 && <em>best</em>}</b>
+              {ways.map(({ id, name, why, sheet: o }, i) => (
+                <button key={id} type="button" aria-pressed={id === way.id} onClick={() => setWayId(id)}>
+                  <b>{name}{i === 0 && <em>best</em>}</b>
+                  {i === 0 && why && <span>{why}</span>}
                   <span>{cmUp(o.around)} × {cmUp(o.along)} cm · {o.fits ? `${cmUp(o.cut)} cm of roll` : 'does not fit the roll'}</span>
                 </button>
               ))}

@@ -1,8 +1,9 @@
 import { BOTTLE_STEP } from './bottle';
 import { cm, cmUp } from './format';
 import { STEP } from './fold';
+import { POUCH_STEP } from './pouch';
 import { ROLL_STEP } from './roll';
-import type { BottleSheet, BoxSheet, CylinderSheet } from './sheet';
+import type { BottleSheet, BoxSheet, CylinderSheet, PouchSheet, Sheet } from './sheet';
 
 export interface Step {
   title: string;
@@ -35,7 +36,7 @@ export function boxSteps(o: BoxSheet): Step[] {
 
 type RoundSheet = CylinderSheet | BottleSheet;
 
-const roundCut = (o: RoundSheet): Step => ({ title: 'Cut', text: `Cut a ${cmUp(o.around)} × ${cmUp(o.along)} cm sheet and lay it print side down.` });
+const cutStep = (o: Sheet): Step => ({ title: 'Cut', text: `Cut a ${cmUp(o.around)} × ${cmUp(o.along)} cm sheet and lay it print side down.` });
 
 const roundSeam = (o: RoundSheet): Step => ({
   title: 'Seam',
@@ -51,7 +52,7 @@ const roundPleat = (o: RoundSheet, where: string): Step => ({
 /** What to do with a cylinder, in the order of ROLL_STEP. */
 export function cylinderSteps(o: CylinderSheet): Step[] {
   const list: Record<keyof typeof ROLL_STEP, Step> = {
-    cut: roundCut(o),
+    cut: cutStep(o),
     place: {
       title: 'Place',
       text: `Lay the cylinder on its side along one ${cmUp(o.along)} cm edge, with ${cmUp(o.flap)} cm of paper sticking out past each end. Tape that edge to it.`,
@@ -67,7 +68,7 @@ export function cylinderSteps(o: CylinderSheet): Step[] {
 /** What to do with a bottle, in the order of BOTTLE_STEP. */
 export function bottleSteps(o: BottleSheet): Step[] {
   const list: Record<keyof typeof BOTTLE_STEP, Step> = {
-    cut: roundCut(o),
+    cut: cutStep(o),
     place: {
       title: 'Place',
       text: `Lay the bottle on its side along one ${cmUp(o.along)} cm edge, with ${cmUp(o.flap)} cm of paper sticking out past its base. The rest, about ${cm(o.along - o.flap - o.length)} cm, goes past its top. Tape that edge to the bottle.`,
@@ -80,4 +81,21 @@ export function bottleSteps(o: BottleSheet): Step[] {
     tie: { title: 'Tie', text: 'Tie a ribbon or string tightly around the neck, just above the shoulder. Then pull the paper above it open into a loose ruffle.' },
   };
   return (Object.keys(BOTTLE_STEP) as (keyof typeof BOTTLE_STEP)[]).map((k) => list[k]);
+}
+
+/** What to do with a pouch, in the order of POUCH_STEP. */
+export function pouchSteps(o: PouchSheet): Step[] {
+  const [, wide, thick] = o.item;
+  const list: Record<keyof typeof POUCH_STEP, Step> = {
+    cut: cutStep(o),
+    firstSide: { title: 'First side', text: `Fold one ${cmUp(o.along)} cm edge over by ${cmUp((o.width + o.seam) / 2)} cm and crease it.` },
+    secondSide: {
+      title: 'Second side',
+      text: `Fold the opposite edge over by just as much${o.seam > 0 ? `, so it overlaps the first by ${cmUp(o.seam)} cm` : ', until the edges meet'}. Tape the seam along its whole length. You now have a flat tube, ${cm(o.width)} cm wide.`,
+    },
+    bottom: { title: 'Bottom', text: `Fold one open end over by ${cmUp(o.flap)} cm, all layers together. Crease it and tape it down.` },
+    fill: { title: 'Fill', text: `Open the other end and slide the gift in, its ${cm(wide)} cm side first, down to the bottom. The pouch has room for its ${cm(thick)} cm of thickness.` },
+    close: { title: 'Close', text: `Press the opening flat, fold it over by ${cmUp(o.flap)} cm and tape it. Turn the pouch over: the smooth side is the front.` },
+  };
+  return (Object.keys(POUCH_STEP) as (keyof typeof POUCH_STEP)[]).map((k) => list[k]);
 }

@@ -2,14 +2,15 @@
 // Only what differs from the start is written, and whatever does not make sense is read as the start.
 import { FIELDS, isValid, PAPER_FIELDS, SHAPES, START, type Field, type Shape, type Values } from './form';
 import { PATTERNS } from './patterns';
+import { TUBE } from './ways';
 
 export interface Setup {
   shape: Shape;
   values: Values;
   /** The pattern's id. */
   pattern: string;
-  /** The side of a box the tube runs along, when it is not the best one. A length, so it holds whatever the order of the options. */
-  tube: number | null;
+  /** The id of the way to wrap it, when it is not the best one. */
+  way: string | null;
 }
 
 const SHAPE_IDS = Object.keys(SHAPES) as Shape[];
@@ -28,18 +29,21 @@ export function readLink(query: string): Setup {
     const raw = params.get(FIELDS[field].param) ?? '';
     if (isValid(field, raw)) values[field] = Number(raw);
   }
-  const tube = Number(params.get('tube'));
-  const isSide = shape === 'box' && [values.x, values.y, values.z].includes(tube);
-  return { shape, values, pattern: oneOf(params.get('pattern'), PATTERN_IDS), tube: isSide ? tube : null };
+  const tube = params.get('tube');
+  const id = tube ? TUBE + Number(tube) : params.get('way');
+  const way = SHAPES[shape].ways(values).find((w) => w.id === id)?.id ?? null;
+  return { shape, values, pattern: oneOf(params.get('pattern'), PATTERN_IDS), way };
 }
 
 /** The query string, with its question mark, or nothing when all is as at the start. */
-export function writeLink({ shape, values, pattern, tube }: Setup): string {
+export function writeLink({ shape, values, pattern, way }: Setup): string {
   const params = new URLSearchParams();
   if (shape !== SHAPE_IDS[0]) params.set('shape', shape);
   for (const field of fieldsOf(shape)) if (values[field] !== START[field]) params.set(FIELDS[field].param, String(values[field]));
   if (pattern !== PATTERN_IDS[0]) params.set('pattern', pattern);
-  if (shape === 'box' && tube !== null) params.set('tube', String(tube));
+  // The tubes of a box have a shorter form of their own, ?tube=20.
+  if (way?.startsWith(TUBE)) params.set('tube', way.slice(TUBE.length));
+  else if (way !== null) params.set('way', way);
   const query = params.toString();
   return query && `?${query}`;
 }

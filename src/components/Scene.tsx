@@ -3,8 +3,9 @@
 import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import type { P2 } from '../lib/fold';
+import type { P2, P3 } from '../lib/fold';
 import { tile, type Pattern } from '../lib/patterns';
+import { softForm } from '../lib/pouch';
 import type { Sheet } from '../lib/sheet';
 import type { Part, Wrap } from '../lib/wrap';
 
@@ -63,8 +64,11 @@ function createScene(host: HTMLElement): Api {
   const boxGift = new THREE.Group().add(new THREE.Mesh(unitBox, card), new THREE.LineSegments(new THREE.EdgesGeometry(unitBox), line));
   /** A round gift, lying along z on one of its flat sides, open or closed by a disc at both ends. */
   const turnedGift = new THREE.Group();
+  const cloth = new THREE.MeshToonMaterial({ ...pushed, color: 0x8da2c8 });
+  /** Something soft, with a line around its middle. */
+  const softGift = new THREE.Group().add(new THREE.Mesh(new THREE.BufferGeometry(), cloth), new THREE.LineLoop(new THREE.BufferGeometry(), line));
   const string = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshToonMaterial({ color: 0xf2c14e, gradientMap: pushed.gradientMap }));
-  const gift = new THREE.Group().add(boxGift, turnedGift, string);
+  const gift = new THREE.Group().add(boxGift, turnedGift, softGift, string);
   const turn = ({ side, sides, color }: NonNullable<Wrap['turned']>) => {
     const surface = new THREE.MeshToonMaterial({ ...pushed, color: color ?? card.color });
     const lie = (g: THREE.BufferGeometry) => g.rotateZ(Math.PI / sides - Math.PI / 2);
@@ -76,6 +80,17 @@ function createScene(host: HTMLElement): Api {
       const ring = new THREE.EdgesGeometry(cap);
       turnedGift.add(new THREE.Mesh(cap.translate(0, 0, z), surface), new THREE.LineSegments(ring.translate(0, 0, z), line));
     }
+  };
+
+  const soften = (size: P3) => {
+    const [body, ring] = softGift.children as THREE.Mesh[];
+    for (const old of [body, ring]) old.geometry.dispose();
+    body.geometry = new THREE.SphereGeometry(1, 64, 40);
+    const pos = body.geometry.getAttribute('position');
+    for (let i = 0; i < pos.count; i++) pos.setXYZ(i, ...softForm([pos.getX(i), pos.getY(i), pos.getZ(i)], size));
+    body.geometry.computeVertexNormals();
+    ring.geometry = new THREE.BufferGeometry().setFromPoints(
+      Array.from({ length: 96 }, (_, i) => new THREE.Vector3(...softForm([Math.cos((i * Math.PI) / 48), 0, Math.sin((i * Math.PI) / 48)], size))));
   };
 
   const disc = new THREE.CircleGeometry(1, 48);
@@ -102,10 +117,8 @@ function createScene(host: HTMLElement): Api {
   let wrap: Wrap | null = null;
   let progress = 0;
   let faces: { part: Part; at: P2 }[] = [];
-  let edges: { part: Part; at: P2 }[] = [];
-  /** In `edges`, the lines that get covered come first and those that form later last: how many points, and from when. */
-  let covered = { count: 0, from: Infinity };
-  let formed = { count: 0, from: Infinity };
+  /** Drawn from one moment on, until another. */
+  let edges: { part: Part; at: P2; from: number; until: number }[] = [];
   let frame = 0;
   const render = () => {
     frame ||= requestAnimationFrame(() => {
@@ -125,7 +138,10 @@ function createScene(host: HTMLElement): Api {
     const flat = 1 - THREE.MathUtils.smoothstep(progress, 1, 4);
     const need = THREE.MathUtils.lerp(giftDiag * 1.35, SIZE * 1.12, flat);
     const aspect = w / h;
-    const viewH = Math.max(need, need / aspect);
+    // A soft gift waits beside the paper until it goes in. Seen from HOME, this is how far to the left it reaches.
+    const [across, , along] = wrap.soft ?? [0, 0, 0];
+    const beside = wrap.soft ? ((wrap.pose(progress).z ?? 0) + along / 2) * 0.58 + (across / 2) * 0.82 : 0;
+    const viewH = Math.max(need, need / aspect, (2.1 * beside * root.scale.x) / aspect);
     camera.top = viewH / 2;
     camera.bottom = -viewH / 2;
     camera.left = (-viewH * aspect) / 2;
@@ -136,13 +152,13 @@ function createScene(host: HTMLElement): Api {
 
   const refold = () => {
     if (!sheet || !wrap) return;
-    for (const [geometry, points] of [[paper, faces], [creases, edges]] as const) {
+    const lines = edges.filter(({ from, until }) => progress >= from && progress < until);
+    for (const [geometry, points] of [[paper, faces], [creases, lines]] as const) {
       const pos = geometry.getAttribute('position') as THREE.BufferAttribute;
       points.forEach(({ part, at }, i) => pos.setXYZ(i, ...part.at(at, progress)));
       pos.needsUpdate = true;
     }
-    const first = progress >= covered.from ? covered.count : 0;
-    creases.setDrawRange(first, edges.length - first - (progress >= formed.from ? 0 : formed.count));
+    creases.setDrawRange(0, lines.length);
     paper.computeVertexNormals();
     // Slightly smaller than the paper around it, and hovering until it is put down.
     const [width, height, length] = wrap.size;
@@ -181,7 +197,9 @@ function createScene(host: HTMLElement): Api {
     setSheet(o, w) {
       sheet = o;
       wrap = w;
-      boxGift.visible = !w.turned;
+      boxGift.visible = !w.turned && !w.soft;
+      softGift.visible = !!w.soft;
+      if (w.soft) soften(w.soft);
       for (const old of turnedGift.children as THREE.Mesh[]) {
         old.geometry.dispose();
         if (old.material !== line) (old.material as THREE.Material).dispose();
@@ -197,15 +215,12 @@ function createScene(host: HTMLElement): Api {
         const c = part.corners;
         for (let i = 1; i + 1 < c.length; i++) for (const at of [c[0], c[i], c[i + 1]]) faces.push({ part, at });
       }
-      /** Adds these lines of all parts, and tells how many points they have. */
-      const draw = (lines: (part: Part) => [P2, P2][] | undefined) => {
-        const before = edges.length;
-        for (const part of w.parts) for (const at of lines(part)?.flat() ?? []) edges.push({ part, at });
-        return edges.length - before;
-      };
-      covered = { count: draw((p) => p.covered?.lines), from: w.parts[0].covered?.from ?? Infinity };
-      draw((p) => p.lines);
-      formed = { count: draw((p) => p.formed?.lines), from: w.parts[0].formed?.from ?? Infinity };
+      for (const part of w.parts) {
+        const draw = (lines: [P2, P2][] = [], from = -Infinity, until = Infinity) => edges.push(...lines.flat().map((at) => ({ part, at, from, until })));
+        draw(part.covered?.lines, undefined, part.covered?.from);
+        draw(part.lines);
+        draw(part.formed?.lines, part.formed?.from);
+      }
       paper.setAttribute('position', new THREE.BufferAttribute(new Float32Array(faces.length * 3), 3));
       paper.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(faces.flatMap((f) => f.at)), 2));
       paper.deleteAttribute('normal');
