@@ -1,0 +1,22 @@
+---
+import '../styles/global.css';
+const { title } = Astro.props as { title: string };
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{title}</title>
+    <meta name="description" content="Give it a box, get the sheet of wrapping paper it needs and how to fold it." />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+  </head>
+  <body>
+    <header class="topbar">
+      <h1>Gift Wrap</h1>
+      <p>Measure · Cut · Fold</p>
+    </header>
+    <main><slot /></main>
+  </body>
+</html>

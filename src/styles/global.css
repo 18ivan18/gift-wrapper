@@ -1,0 +1,76 @@
+/* The look of the UNO Workbench site: cream blueprint paper, ink lines, one accent. */
+:root {
+  --bg: #f4ecdc; --grid: rgba(29, 40, 64, 0.055); --surface: #fbf6ec; --panel: #f6eedf;
+  --ink: #1d2840; --ink-soft: #60646f; --line: #e0d3bb;
+  --accent: #127f78; --accent-soft: rgba(23, 156, 147, 0.14); --warn: #b03a31;
+  --radius: 12px;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #263244; --grid: rgba(233, 228, 216, 0.05); --surface: #1b2330; --panel: #18202c;
+    --ink: #ebe5d8; --ink-soft: #a9afba; --line: #3a485c;
+    --accent: #3cc4b9; --accent-soft: rgba(60, 196, 185, 0.16); --warn: #ef8a80;
+    color-scheme: dark;
+  }
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0; color: var(--ink); background-color: var(--bg);
+  background-image: linear-gradient(var(--grid) 1px, transparent 1px), linear-gradient(90deg, var(--grid) 1px, transparent 1px),
+    linear-gradient(var(--grid) 1px, transparent 1px), linear-gradient(90deg, var(--grid) 1px, transparent 1px);
+  background-size: 120px 120px, 120px 120px, 24px 24px, 24px 24px;
+  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; line-height: 1.5;
+}
+button, input { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.topbar { max-width: 90rem; margin: 0 auto; padding: 1rem clamp(0.75rem, 3vw, 2rem) 0.6rem; }
+.topbar h1 { margin: 0; font-size: 1.6rem; line-height: 1.1; letter-spacing: 0.12em; text-transform: uppercase; }
+.topbar p { margin: 0; font-size: 0.8rem; letter-spacing: 0.3em; text-transform: uppercase; color: var(--ink-soft); }
+main { max-width: 90rem; margin: 0 auto; padding: 0 clamp(0.75rem, 3vw, 2rem) 3rem; }
+h2 { margin: 0 0 0.5rem; font-size: 0.85rem; letter-spacing: 0.1em; text-transform: uppercase; }
+h2 small { font-weight: 500; text-transform: none; letter-spacing: 0; color: var(--ink-soft); }
+
+.station { display: grid; grid-template-columns: minmax(0, 1fr) 23rem; gap: 1rem; align-items: start; }
+.stage, .panel, .cut { border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
+.panel { grid-row: span 2; padding: 1.1rem; background: var(--panel); }
+.cut { padding: 1.1rem; background: var(--surface); }
+@media (max-width: 60rem) {
+  .station { grid-template-columns: minmax(0, 1fr); }
+  .panel { grid-row: auto; }
+}
+
+.scene { position: relative; height: min(66vh, 40rem); min-height: 20rem; }
+.scene-canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: grab; }
+.scene-reset { position: absolute; right: 0.7rem; top: 0.7rem; }
+.scene-failed { padding: 4rem 2rem; text-align: center; }
+
+.scene-reset, .patterns button, .options button {
+  padding: 0.35rem 0.7rem; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); cursor: pointer; font-size: 0.82rem;
+}
+button:hover { border-color: var(--ink-soft); }
+button[aria-pressed='true'] { border-color: var(--accent); background: var(--accent-soft); }
+
+.fields { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.6rem; margin-bottom: 1.1rem; }
+.field { font-size: 0.8rem; color: var(--ink-soft); }
+.field input { width: 100%; padding: 0.4rem 0.5rem; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink); font-size: 1rem; }
+.field input[aria-invalid='true'] { border-color: var(--warn); }
+.field small, .warn { color: var(--warn); }
+.warn { margin: 0 0 1.1rem; font-size: 0.88rem; }
+.patterns { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-bottom: 1.1rem; }
+
+.result { display: flex; flex-direction: column; margin-bottom: 1.1rem; padding: 0.8rem 0.9rem; border-radius: 10px; background: var(--surface); border: 1px solid var(--line); font-size: 0.85rem; color: var(--ink-soft); }
+.result strong { font-size: 1.7rem; line-height: 1.25; color: var(--ink); font-variant-numeric: tabular-nums; }
+.options { display: grid; gap: 0.4rem; }
+.options button { display: flex; flex-direction: column; text-align: left; }
+.options span { color: var(--ink-soft); }
+.options em { margin-left: 0.5rem; font-style: normal; color: var(--accent); }
+
+.plan { display: block; width: 100%; max-height: 34rem; fill: var(--ink); }
+.plan * { vector-effect: non-scaling-stroke; }
+.plan-roll { fill: var(--panel); stroke: var(--line); }
+.plan-sheet { fill: var(--accent-soft); stroke: var(--ink); stroke-width: 2; }
+.plan-fold { fill: none; stroke: var(--ink-soft); stroke-dasharray: 5 4; }
+.plan-box { fill: rgba(201, 160, 108, 0.45); stroke: var(--ink); stroke-width: 1.5; }
+.plan-cut { stroke: var(--warn); stroke-width: 2; stroke-dasharray: 9 5; }
+.plan-note { fill: var(--ink-soft); }
