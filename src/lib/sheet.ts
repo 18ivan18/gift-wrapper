@@ -1,5 +1,6 @@
-// How much paper a gift needs: a tube around it, then folded ends (box) or pleated ends (cylinder).
-// All lengths are in cm.
+// How much paper a gift needs: a tube around it, then folded ends (box), pleated ends (cylinder),
+// or a pleated base and a gathered neck (bottle). All lengths are in cm.
+import { bottleForm } from './bottle';
 
 export type Dims = [number, number, number];
 
@@ -35,8 +36,7 @@ export interface BoxSheet extends Cut {
   height: number;
 }
 
-export interface CylinderSheet extends Cut {
-  shape: 'cylinder';
+interface Tube extends Cut {
   diameter: number;
   /** Pleats to fold around each end. */
   pleats: number;
@@ -44,7 +44,18 @@ export interface CylinderSheet extends Cut {
   sides: number;
 }
 
-export type Sheet = BoxSheet | CylinderSheet;
+export interface CylinderSheet extends Tube {
+  shape: 'cylinder';
+}
+
+/** `length` is the bottle's height, `flap` the paper past its base. */
+export interface BottleSheet extends Tube {
+  shape: 'bottle';
+  /** How far the paper reaches past the top of the bottle, once it lies against its side. */
+  ruffle: number;
+}
+
+export type Sheet = BoxSheet | CylinderSheet | BottleSheet;
 
 /** Puts across the roll whichever side fits and leaves the shorter cut. */
 function layOut(around: number, along: number, rollWidth: number) {
@@ -85,15 +96,30 @@ export function pleatCount(diameter: number): number {
   return Math.min(MOST_PLEATS, Math.max(FEWEST_PLEATS, count));
 }
 
-/** The flap reaches the middle of the round end and `endOverlap` past it, but never beyond the far edge. */
-export function cylinderSheet(diameter: number, length: number, s: Settings): CylinderSheet {
+/** Paper around something round. The flap reaches the middle of the round end and `endOverlap` past it, but never beyond the far edge. */
+function tube(diameter: number, s: Settings) {
   const around = Math.PI * diameter;
   const seam = Math.min(s.seam, around / 2);
   const pleats = pleatCount(diameter);
   const sides = Math.max(FEWEST_SIDES, pleats);
   const acrossEnd = around / sides / Math.tan(Math.PI / sides); // between two opposite flat sides
   const flap = Math.min(diameter / 2 + s.endOverlap, acrossEnd);
-  return { shape: 'cylinder', length, diameter, pleats, sides, seam, flap, ...layOut(around + seam, length + 2 * flap, s.rollWidth) };
+  return { diameter, pleats, sides, seam, flap, around: around + seam };
+}
+
+export function cylinderSheet(diameter: number, length: number, s: Settings): CylinderSheet {
+  const t = tube(diameter, s);
+  return { shape: 'cylinder', length, ...t, ...layOut(t.around, length + 2 * t.flap, s.rollWidth) };
+}
+
+/** Enough to open into a ruffle: two thirds of the diameter, but neither a stub nor a sail. */
+export const ruffleLength = (diameter: number): number => Math.min(10, Math.max(3, (diameter * 2) / 3));
+
+/** Along the bottle: the base flap, the way up its side and over the shoulder, and the ruffle past its top. */
+export function bottleSheet(diameter: number, length: number, s: Settings): BottleSheet {
+  const t = tube(diameter, s);
+  const ruffle = ruffleLength(diameter);
+  return { shape: 'bottle', length, ruffle, ...t, ...layOut(t.around, t.flap + bottleForm(diameter, length).outline + ruffle, s.rollWidth) };
 }
 
 export const acrossSize = (o: Sheet): number => (o.across === 'around' ? o.around : o.along);
@@ -111,3 +137,8 @@ export function sheetOptions([x, y, z]: Dims, s: Settings): BoxSheet[] {
 
 export const boxArea = ([x, y, z]: Dims): number => 2 * (x * y + y * z + x * z);
 export const cylinderArea = (diameter: number, length: number): number => Math.PI * diameter * (diameter / 2 + length);
+export function bottleArea(diameter: number, height: number): number {
+  const { side, neckRadius } = bottleForm(diameter, height);
+  const rings = side.slice(1).map(([h, r], i) => Math.PI * (r + side[i][1]) * Math.hypot(h - side[i][0], r - side[i][1]));
+  return rings.reduce((a, b) => a + b, Math.PI * ((diameter / 2) ** 2 + neckRadius ** 2));
+}

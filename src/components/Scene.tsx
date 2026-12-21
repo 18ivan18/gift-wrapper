@@ -60,13 +60,23 @@ function createScene(host: HTMLElement): Api {
   const paper = new THREE.BufferGeometry();
   const creases = new THREE.BufferGeometry();
   const unitBox = new THREE.BoxGeometry(1, 1, 1);
-  // Lying along z on one of its flat sides, 1 across the corners.
-  const unitCylinder = (sides: number) => new THREE.CylinderGeometry(0.5, 0.5, 1, sides).rotateX(Math.PI / 2).rotateZ(Math.PI / sides);
-  const solid = (g: THREE.BufferGeometry) =>
-    new THREE.Group().add(new THREE.Mesh(g, card), new THREE.LineSegments(new THREE.EdgesGeometry(g, 30), line));
-  const gifts = { box: solid(unitBox), cylinder: new THREE.Group() };
-  let giftSides = 0;
-  const gift = new THREE.Group().add(gifts.box, gifts.cylinder);
+  const boxGift = new THREE.Group().add(new THREE.Mesh(unitBox, card), new THREE.LineSegments(new THREE.EdgesGeometry(unitBox), line));
+  /** A round gift, lying along z on one of its flat sides, open or closed by a disc at both ends. */
+  const turnedGift = new THREE.Group();
+  const string = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshToonMaterial({ color: 0xf2c14e, gradientMap: pushed.gradientMap }));
+  const gift = new THREE.Group().add(boxGift, turnedGift, string);
+  const turn = ({ side, sides, color }: NonNullable<Wrap['turned']>) => {
+    const surface = new THREE.MeshToonMaterial({ ...pushed, color: color ?? card.color });
+    const lie = (g: THREE.BufferGeometry) => g.rotateZ(Math.PI / sides - Math.PI / 2);
+    const body = new THREE.LatheGeometry(side.map(([z, r]) => new THREE.Vector2(r, -z)), sides);
+    turnedGift.add(new THREE.Mesh(body.rotateX(-Math.PI / 2).rotateZ(Math.PI / sides), surface));
+    for (const [[z, r], end] of [[side[0], 1], [side[side.length - 1], -1]] as const) {
+      const cap = lie(new THREE.CircleGeometry(r, sides));
+      if (end < 0) cap.rotateY(Math.PI);
+      const ring = new THREE.EdgesGeometry(cap);
+      turnedGift.add(new THREE.Mesh(cap.translate(0, 0, z), surface), new THREE.LineSegments(ring.translate(0, 0, z), line));
+    }
+  };
 
   const disc = new THREE.CircleGeometry(1, 48);
   const rim = new THREE.BufferGeometry().setFromPoints(new THREE.EllipseCurve(0, 0, 1, 1).getPoints(48));
@@ -93,8 +103,9 @@ function createScene(host: HTMLElement): Api {
   let progress = 0;
   let faces: { part: Part; at: P2 }[] = [];
   let edges: { part: Part; at: P2 }[] = [];
-  /** Where the lines that get covered start in `edges`, kept last, and when that is. */
-  let covered = { start: 0, from: Infinity };
+  /** In `edges`, the lines that get covered come first and those that form later last: how many points, and from when. */
+  let covered = { count: 0, from: Infinity };
+  let formed = { count: 0, from: Infinity };
   let frame = 0;
   const render = () => {
     frame ||= requestAnimationFrame(() => {
@@ -130,16 +141,21 @@ function createScene(host: HTMLElement): Api {
       points.forEach(({ part, at }, i) => pos.setXYZ(i, ...part.at(at, progress)));
       pos.needsUpdate = true;
     }
-    creases.setDrawRange(0, progress >= covered.from ? covered.start : Infinity);
+    const first = progress >= covered.from ? covered.count : 0;
+    creases.setDrawRange(first, edges.length - first - (progress >= formed.from ? 0 : formed.count));
     paper.computeVertexNormals();
     // Slightly smaller than the paper around it, and hovering until it is put down.
     const [width, height, length] = wrap.size;
-    const { x, y, turn } = wrap.pose(progress);
+    const { x, y, z = 0, turn, tilt = 0 } = wrap.pose(progress);
     const gap = Math.max(length, width) * 0.004;
-    gift.scale.set(width - gap, sheet.shape === 'cylinder' ? width - gap : Math.max(height - gap, height * 0.9), length - gap);
+    boxGift.scale.set(width - gap, Math.max(height - gap, height * 0.9), length - gap);
     const lift = (1 - THREE.MathUtils.smoothstep(progress, 0, 1)) * (height * 0.5 + 0.12 * Math.hypot(sheet.around, sheet.along));
-    gift.position.set(x, y + lift, 0);
-    gift.rotation.z = -turn;
+    gift.position.set(x, y + lift, z);
+    gift.rotation.set(tilt, 0, -turn);
+    const tied = wrap.tie?.shown(progress) ?? 0;
+    string.visible = tied > 0;
+    // Pulled tight from a loose loop.
+    string.scale.set(2.2 - 1.2 * tied, 2.2 - 1.2 * tied, 1);
     const shown = wrap.sticker?.shown(progress) ?? 0;
     stickers.forEach((sticker, i) => {
       sticker.visible = shown > 0;
@@ -165,24 +181,31 @@ function createScene(host: HTMLElement): Api {
     setSheet(o, w) {
       sheet = o;
       wrap = w;
-      gifts.box.visible = o.shape === 'box';
-      gifts.cylinder.visible = o.shape === 'cylinder';
-      if (o.shape === 'cylinder' && o.sides !== giftSides) {
-        giftSides = o.sides;
-        for (const old of gifts.cylinder.children) (old as THREE.Mesh).geometry.dispose();
-        const body = unitCylinder(o.sides);
-        gifts.cylinder.clear().add(new THREE.Mesh(body, card), new THREE.LineSegments(new THREE.EdgesGeometry(body, 30), line));
+      boxGift.visible = !w.turned;
+      for (const old of turnedGift.children as THREE.Mesh[]) {
+        old.geometry.dispose();
+        if (old.material !== line) (old.material as THREE.Material).dispose();
       }
+      turnedGift.clear();
+      if (w.turned) turn(w.turned);
+      string.geometry.dispose();
+      if (w.tie) string.geometry = new THREE.TorusGeometry(w.tie.radius, w.tie.radius * 0.13, 10, 48).translate(0, 0, w.tie.z);
       root.scale.setScalar(SIZE / Math.hypot(o.around, o.along));
       faces = [];
       edges = [];
       for (const part of w.parts) {
         const c = part.corners;
         for (let i = 1; i + 1 < c.length; i++) for (const at of [c[0], c[i], c[i + 1]]) faces.push({ part, at });
-        for (const at of part.lines.flat()) edges.push({ part, at });
       }
-      covered = { start: edges.length, from: w.parts.find((p) => p.covered)?.covered?.from ?? Infinity };
-      for (const part of w.parts) for (const at of part.covered?.lines.flat() ?? []) edges.push({ part, at });
+      /** Adds these lines of all parts, and tells how many points they have. */
+      const draw = (lines: (part: Part) => [P2, P2][] | undefined) => {
+        const before = edges.length;
+        for (const part of w.parts) for (const at of lines(part)?.flat() ?? []) edges.push({ part, at });
+        return edges.length - before;
+      };
+      covered = { count: draw((p) => p.covered?.lines), from: w.parts[0].covered?.from ?? Infinity };
+      draw((p) => p.lines);
+      formed = { count: draw((p) => p.formed?.lines), from: w.parts[0].formed?.from ?? Infinity };
       paper.setAttribute('position', new THREE.BufferAttribute(new Float32Array(faces.length * 3), 3));
       paper.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(faces.flatMap((f) => f.at)), 2));
       paper.deleteAttribute('normal');

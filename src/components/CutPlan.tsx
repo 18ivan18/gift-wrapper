@@ -13,8 +13,14 @@ export default function CutPlan({ sheet: o, wrap, rollWidth }: { sheet: Sheet; w
   // Sheet (s, t) to the drawing: the roll runs left to right, its width goes down.
   const at = ([s, t]: P2): P2 => (o.across === 'around' ? [t + o.along / 2, s + o.around / 2] : [s + o.around / 2, t + o.along / 2]);
   const path = (points: P2[]) => points.map((p) => at(p).join(',')).join(' ');
-  const { from, to, label } = wrap.spot;
+  const { from, to, label, outline = [from, [to[0], from[1]], to, [from[0], to[1]]] } = wrap.spot;
   const [bx, by] = at([(from[0] + to[0]) / 2, (from[1] + to[1]) / 2]);
+
+  // Too narrow for its name, the gift has it written along its side.
+  const [spotWide, spotHigh] = at(from).map((v, i) => Math.abs(at(to)[i] - v));
+  const upright = spotWide < 1.7 * label.length * u && spotHigh > spotWide;
+  // The name of a marked line runs along it, up to its end, where the gift is not in the way.
+  const [m0, m1] = wrap.mark ? wrap.mark.line.map(at) : [];
 
   return (
     <svg className="plan" viewBox={`${-pad} ${-pad} ${wide + pad * 1.5} ${high + pad * 1.5}`} role="img"
@@ -22,8 +28,14 @@ export default function CutPlan({ sheet: o, wrap, rollWidth }: { sheet: Sheet; w
       <rect className="plan-roll" width={wide} height={rollWidth} />
       <rect className="plan-sheet" width={o.cut} height={across} />
       {wrap.folds.map((ends, i) => <polyline key={i} className="plan-fold" points={path(ends)} />)}
-      <polygon className="plan-box" points={path([from, [to[0], from[1]], to, [from[0], to[1]]])} />
-      <text x={bx} y={by} textAnchor="middle" dominantBaseline="middle">{label}</text>
+      <polygon className="plan-box" points={path(outline)} />
+      {wrap.mark && (
+        <>
+          <line className="plan-mark" x1={m0[0]} y1={m0[1]} x2={m1[0]} y2={m1[1]} />
+          <text textAnchor="end" transform={`translate(${m1.join(' ')}) rotate(${m0[0] === m1[0] ? 90 : 0})`} dx={-1.5 * u} dy={-1.4 * u}>{wrap.mark.label}</text>
+        </>
+      )}
+      <text transform={`translate(${bx} ${by}) rotate(${upright ? -90 : 0})`} textAnchor="middle" dominantBaseline="middle">{label}</text>
       <line className="plan-cut" x1={o.cut} x2={o.cut} y1={-3 * u} y2={high} />
       <text x={o.cut / 2} y={-3 * u} textAnchor="middle">{cmUp(o.cut)} cm of roll</text>
       <text textAnchor="middle" transform={`translate(${-3 * u} ${across / 2}) rotate(-90)`}>{cmUp(across)} cm</text>

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { FIELDS, START } from './form';
+import { FIELDS, PAPER_FIELDS, SHAPES, START } from './form';
 import { readLink, writeLink, type Setup } from './link';
 
 const DEFAULT: Setup = { shape: 'box', values: START, pattern: 'stripes', tube: null };
@@ -10,11 +10,12 @@ describe('writeLink', () => {
     expect(writeLink({ ...DEFAULT, shape: 'cylinder', values: { ...START, diameter: 5, length: 60.5, seam: 0 }, pattern: 'dots' })).toBe(
       '?shape=cylinder&diameter=5&height=60.5&seam=0&pattern=dots',
     );
+    expect(writeLink({ ...DEFAULT, shape: 'bottle', values: { ...START, bottleDiameter: 9, bottleHeight: 24 } })).toBe('?shape=bottle&diameter=9&height=24');
     expect(writeLink({ ...DEFAULT, values: { ...START, x: 40 }, tube: 20 })).toBe('?x=40&tube=20');
   });
   it('leaves out the sizes of other shapes', () => expect(writeLink({ ...DEFAULT, values: { ...START, diameter: 5 } })).toBe(''));
-  it('has a different name for everything', () => {
-    const names = [...Object.values(FIELDS).map((f) => f.param), 'shape', 'pattern', 'tube'];
+  it.each(Object.values(SHAPES))('has a different name for everything in a link for a $name', ({ fields }) => {
+    const names = [...[...fields, ...PAPER_FIELDS].map((f) => FIELDS[f].param), 'shape', 'pattern', 'tube'];
     expect(new Set(names).size).toBe(names.length);
   });
 });
@@ -25,6 +26,8 @@ describe('readLink', () => {
       DEFAULT,
       { shape: 'box', values: { ...START, x: 33.3, y: 1, z: 200, rollWidth: 300, seam: 0, endOverlap: 20 }, pattern: 'kraft', tube: 33.3 },
       { shape: 'cylinder', values: { ...START, diameter: 0.1 + 0.9, length: 7.25, rollWidth: 50 }, pattern: 'checks', tube: null },
+      { shape: 'bottle', values: START, pattern: 'stripes', tube: null },
+      { shape: 'bottle', values: { ...START, bottleDiameter: 6.5, bottleHeight: 32, seam: 1, endOverlap: 3 }, pattern: 'dots', tube: null },
     ];
     for (const setup of setups) expect(readLink(writeLink(setup))).toEqual(setup);
   });
@@ -41,6 +44,10 @@ describe('readLink', () => {
 
   it('keeps what is right next to what is wrong', () => {
     expect(readLink('?x=0&y=25&pattern=dots&shape=')).toEqual({ ...DEFAULT, values: { ...START, y: 25 }, pattern: 'dots' });
+  });
+  it('does not mix up the sizes of a cylinder and a bottle', () => {
+    expect(readLink('?shape=cylinder&diameter=5').values).toEqual({ ...START, diameter: 5 });
+    expect(readLink('?shape=bottle&diameter=5').values).toEqual({ ...START, bottleDiameter: 5 });
   });
   it('ignores the way to wrap a box for a cylinder', () => expect(readLink('?shape=cylinder&tube=20').tube).toBeNull());
 });

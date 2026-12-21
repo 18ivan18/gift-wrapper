@@ -3,7 +3,7 @@ import { FIELDS, isValid, PAPER_FIELDS, perField, SHAPES, type Field, type Shape
 import { cm, cmUp } from '../lib/format';
 import { readLink, writeLink } from '../lib/link';
 import { PATTERNS } from '../lib/patterns';
-import { acrossSize, boxArea, cylinderArea, cylinderSheet, sheetOptions, type Sheet } from '../lib/sheet';
+import { acrossSize, type Sheet } from '../lib/sheet';
 import { wrap } from '../lib/wrap';
 import CopyLink from './CopyLink';
 import CutPlan from './CutPlan';
@@ -38,11 +38,8 @@ export default function Station() {
     setProgress(0);
   };
 
-  const options = useMemo<Sheet[]>(
-    () => (shape === 'box' ? sheetOptions([values.x, values.y, values.z], values) : [cylinderSheet(values.diameter, values.length, values)]),
-    [shape, values],
-  );
-  const giftArea = shape === 'box' ? boxArea([values.x, values.y, values.z]) : cylinderArea(values.diameter, values.length);
+  const options = useMemo<Sheet[]>(() => SHAPES[shape].sheets(values), [shape, values]);
+  const giftArea = SHAPES[shape].area(values);
   const sheet = options.find((o) => o.length === tube) ?? options[0];
   const wrapped = useMemo(() => wrap(sheet), [sheet]);
 

@@ -1,7 +1,8 @@
+import { BOTTLE_STEP } from './bottle';
 import { cm, cmUp } from './format';
 import { STEP } from './fold';
 import { ROLL_STEP } from './roll';
-import type { BoxSheet, CylinderSheet } from './sheet';
+import type { BottleSheet, BoxSheet, CylinderSheet } from './sheet';
 
 export interface Step {
   title: string;
@@ -32,23 +33,51 @@ export function boxSteps(o: BoxSheet): Step[] {
   return (Object.keys(STEP) as (keyof typeof STEP)[]).map((k) => list[k]);
 }
 
+type RoundSheet = CylinderSheet | BottleSheet;
+
+const roundCut = (o: RoundSheet): Step => ({ title: 'Cut', text: `Cut a ${cmUp(o.around)} × ${cmUp(o.along)} cm sheet and lay it print side down.` });
+
+const roundSeam = (o: RoundSheet): Step => ({
+  title: 'Seam',
+  text: `${o.seam > 0 ? `The edges should overlap by ${cmUp(o.seam)} cm.` : 'The edges should just meet.'} Turn the seam up and tape it along its whole length.`,
+});
+
+const roundPleat = (o: RoundSheet, where: string): Step => ({
+  title: 'Pleat',
+  // 20 pleats drawn as 24 need no comment, 12 do.
+  text: `${where}, start at the inner edge of the paper and press it towards the middle in small pleats, each over the last: about ${o.pleats}, one every ${cm((Math.PI * o.diameter) / o.pleats)} cm. Go around in the same direction and tape the last one.${o.sides >= 1.5 * o.pleats ? ' The 3D view shows more of them, to look round.' : ''}`,
+});
+
 /** What to do with a cylinder, in the order of ROLL_STEP. */
 export function cylinderSteps(o: CylinderSheet): Step[] {
-  // 20 pleats drawn as 24 need no comment, 12 do.
-  const drawnFiner = o.sides >= 1.5 * o.pleats;
   const list: Record<keyof typeof ROLL_STEP, Step> = {
-    cut: { title: 'Cut', text: `Cut a ${cmUp(o.around)} × ${cmUp(o.along)} cm sheet and lay it print side down.` },
+    cut: roundCut(o),
     place: {
       title: 'Place',
       text: `Lay the cylinder on its side along one ${cmUp(o.along)} cm edge, with ${cmUp(o.flap)} cm of paper sticking out past each end. Tape that edge to it.`,
     },
     roll: { title: 'Roll', text: 'Roll it up to the other edge, keeping the paper tight and the ends level.' },
-    seam: { title: 'Seam', text: `${o.seam > 0 ? `The edges should overlap by ${cmUp(o.seam)} cm.` : 'The edges should just meet.'} Turn the seam up and tape it along its whole length.` },
-    pleat: {
-      title: 'Pleat',
-      text: `At each end, start at the inner edge of the paper and press it towards the middle in small pleats, each over the last: about ${o.pleats}, one every ${cm((Math.PI * o.diameter) / o.pleats)} cm. Go around in the same direction and tape the last one.${drawnFiner ? ' The 3D view shows more of them, to look round.' : ''}`,
-    },
+    seam: roundSeam(o),
+    pleat: roundPleat(o, 'At each end'),
     sticker: { title: 'Sticker', text: 'Cover the middle of each end with a round sticker or a circle of the same paper.' },
   };
   return (Object.keys(ROLL_STEP) as (keyof typeof ROLL_STEP)[]).map((k) => list[k]);
+}
+
+/** What to do with a bottle, in the order of BOTTLE_STEP. */
+export function bottleSteps(o: BottleSheet): Step[] {
+  const list: Record<keyof typeof BOTTLE_STEP, Step> = {
+    cut: roundCut(o),
+    place: {
+      title: 'Place',
+      text: `Lay the bottle on its side along one ${cmUp(o.along)} cm edge, with ${cmUp(o.flap)} cm of paper sticking out past its base. The rest, about ${cm(o.along - o.flap - o.length)} cm, goes past its top. Tape that edge to the bottle.`,
+    },
+    roll: { title: 'Roll', text: 'Roll it up to the other edge, keeping the paper tight around the body and level at the base.' },
+    seam: roundSeam(o),
+    pleat: roundPleat(o, 'At the base'),
+    stand: { title: 'Stand', text: 'Stand the bottle up on its closed base. The paper is now an open tube around the neck.' },
+    gather: { title: 'Gather', text: 'Press the paper in over the shoulder with both hands and gather it around the neck in small, even folds.' },
+    tie: { title: 'Tie', text: 'Tie a ribbon or string tightly around the neck, just above the shoulder. Then pull the paper above it open into a loose ruffle.' },
+  };
+  return (Object.keys(BOTTLE_STEP) as (keyof typeof BOTTLE_STEP)[]).map((k) => list[k]);
 }

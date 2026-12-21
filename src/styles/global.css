@@ -57,7 +57,8 @@ button[aria-pressed='true'] { border-color: var(--accent); background: var(--acc
 .field input[aria-invalid='true'] { border-color: var(--warn); }
 .field small, .warn { color: var(--warn); }
 .warn { margin: 0 0 1.1rem; font-size: 0.88rem; }
-.shapes { display: grid; grid-template-columns: 1fr 1fr; gap: 0.4rem; margin-bottom: 0.8rem; }
+.shapes { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 0.4rem; margin-bottom: 0.8rem; }
+.shapes button { padding-inline: 0.2rem; } /* four of them fit in one row of a 320 px phone */
 .patterns { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-bottom: 1.1rem; }
 
 .result { display: flex; flex-direction: column; margin-bottom: 1.1rem; padding: 0.8rem 0.9rem; border-radius: 10px; background: var(--surface); border: 1px solid var(--line); font-size: 0.85rem; color: var(--ink-soft); }
@@ -74,6 +75,7 @@ button[aria-pressed='true'] { border-color: var(--accent); background: var(--acc
 .plan-roll { fill: var(--panel); stroke: var(--line); }
 .plan-sheet { fill: var(--accent-soft); stroke: var(--ink); stroke-width: 2; }
 .plan-fold { fill: none; stroke: var(--ink-soft); stroke-dasharray: 5 4; }
+.plan-mark { stroke: var(--accent); stroke-width: 2; }
 .plan-box { fill: rgba(201, 160, 108, 0.45); stroke: var(--ink); stroke-width: 1.5; }
 .plan-cut { stroke: var(--warn); stroke-width: 2; stroke-dasharray: 9 5; }
 .plan-note { fill: var(--ink-soft); }

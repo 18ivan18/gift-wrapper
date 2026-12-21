@@ -3,25 +3,36 @@
 // and never stretches. That takes a pleat at every edge between two sides.
 // Sheet and world coordinates are those of fold.ts; it rolls towards +x.
 import type { P2, P3 } from './fold';
-import type { CylinderSheet } from './sheet';
 
 export const ROLL_STEP = { cut: 0, place: 1, roll: 2, seam: 3, pleat: 4, sticker: 5 } as const;
 export const LAST_ROLL_STEP = ROLL_STEP.sticker;
 
-/** The angle between two neighbouring sides. */
-const turnPerSide = (o: CylinderSheet): number => (2 * Math.PI) / o.sides;
-/** How fast a crease from a corner to the middle moves away from the edge of its flap. */
-const slant = (o: CylinderSheet): number => Math.tan(Math.PI / o.sides);
-/** Sides it rolls on after the paper has run out, to bring the seam up to where it can be seen. */
-const rollOn = (o: CylinderSheet): number => Math.round(o.sides * 0.58);
+/** What rolling needs to know of a sheet. A cylinder's sheet is one; a bottle's makes one (bottle.ts). */
+export interface Roll {
+  /** Sheet size around the gift, seam included. */
+  around: number;
+  diameter: number;
+  sides: number;
+  length: number;
+  flap: number;
+  /** The ends with a flap to pleat, if not both. */
+  ends?: readonly (-1 | 1)[];
+}
 
-export const sideWidth = (o: CylinderSheet): number => (Math.PI * o.diameter) / o.sides;
+/** The angle between two neighbouring sides. */
+const turnPerSide = (o: Roll): number => (2 * Math.PI) / o.sides;
+/** How fast a crease from a corner to the middle moves away from the edge of its flap. */
+const slant = (o: Roll): number => Math.tan(Math.PI / o.sides);
+/** Sides it rolls on after the paper has run out, to bring the seam up to where it can be seen. */
+const rollOn = (o: Roll): number => Math.round(o.sides * 0.58);
+
+export const sideWidth = (o: Roll): number => (Math.PI * o.diameter) / o.sides;
 /** From the axis to the middle of a flat side, and to an edge between two. */
-export const apothem = (o: CylinderSheet): number => sideWidth(o) / 2 / slant(o);
-export const cornerRadius = (o: CylinderSheet): number => sideWidth(o) / 2 / Math.sin(Math.PI / o.sides);
-export const rollGap = (o: CylinderSheet): number => Math.max(o.length, o.diameter) * 0.002;
+export const apothem = (o: Roll): number => sideWidth(o) / 2 / slant(o);
+export const cornerRadius = (o: Roll): number => sideWidth(o) / 2 / Math.sin(Math.PI / o.sides);
+export const rollGap = (o: Roll): number => Math.max(o.length, o.diameter) * 0.002;
 /** Sides the sheet covers. Those from `o.sides` on are the seam, lying over the first ones. */
-const strips = (o: CylinderSheet): number => Math.ceil(o.around / sideWidth(o) - 1e-6);
+const strips = (o: Roll): number => Math.ceil(o.around / sideWidth(o) - 1e-6);
 
 /**
  * At each end, a side's flap is cut by the crease running from its first corner to the middle.
@@ -50,7 +61,7 @@ function cutAt(corners: P2[], max: number): P2[] {
   });
 }
 
-export function rollPieces(o: CylinderSheet): RollPiece[] {
+export function rollPieces(o: Roll): RollPiece[] {
   const w = sideWidth(o);
   const a = apothem(o);
   const f = o.flap;
@@ -72,7 +83,7 @@ export function rollPieces(o: CylinderSheet): RollPiece[] {
       out.push({ side, end, part, corners, lines: [...lines, ...edgesAt(edge)], inner: edgesAt(-edge) });
     };
     add(0, 'tube', [[0, -half], [w, -half], [w, half], [0, half]], [0, 2]);
-    for (const end of [-1, 1] as const) {
+    for (const end of o.ends ?? ([-1, 1] as const)) {
       add(end, 'face', [[0, 0], [w, 0], [w / 2, a]], [2]);
       add(end, 'under', f > a + 1e-9 ? [[w, 0], [w, f], [lean, f], [w / 2, a]] : [[w, 0], [w, f], [w / 2, a]], f > a + 1e-9 ? [1] : []);
       add(end, 'pleat', [[0, 0], [lean, f], [0, f]], [1]);
@@ -85,7 +96,7 @@ const clamp01 = (x: number) => Math.min(1, Math.max(0, x));
 const ease = (x: number) => x * x * (3 - 2 * x);
 
 /** How many sides it has rolled over. */
-function rolled(o: CylinderSheet, progress: number): number {
+function rolled(o: Roll, progress: number): number {
   const paper = strips(o) - 1;
   return ease(clamp01(progress - ROLL_STEP.place)) * paper + ease(clamp01(progress - ROLL_STEP.roll)) * rollOn(o);
 }
@@ -95,10 +106,13 @@ export interface Pose {
   y: number;
   /** Clockwise, seen from the +z end. */
   turn: number;
+  /** Where its middle is along z, and how far it is stood up on its +z end. */
+  z?: number;
+  tilt?: number;
 }
 
 /** Where the axis is. It tips over one edge of the tube after another. */
-export function pose(o: CylinderSheet, progress: number): Pose {
+export function pose(o: Roll, progress: number): Pose {
   const w = sideWidth(o);
   const q = rolled(o, progress);
   const side = Math.floor(q);
@@ -111,13 +125,19 @@ export function pose(o: CylinderSheet, progress: number): Pose {
   };
 }
 
+/** The way from a side of the tube in to the axis, once it is rolled up. */
+export function inwardAt(o: Roll, side: number, progress: number): P2 {
+  const d = rolled(o, progress) * turnPerSide(o) - side * turnPerSide(o);
+  return [Math.sin(d), Math.cos(d)];
+}
+
 /** The sheet slides back as it is rolled up, so the finished roll ends in the middle of the view. */
-function shift(o: CylinderSheet, q: number): number {
+function shift(o: Roll, q: number): number {
   const all = strips(o) - 1 + rollOn(o);
   return (q / all) * (-o.around / 2 + (all + 0.5) * sideWidth(o));
 }
 
-export function rollPlace(o: CylinderSheet, piece: RollPiece, [s, t]: P2, progress: number, gap = rollGap(o)): P3 {
+export function rollPlace(o: Roll, piece: RollPiece, [s, t]: P2, progress: number, gap = rollGap(o)): P3 {
   const { side, end, part } = piece;
   const w = sideWidth(o);
   const q = rolled(o, progress);
