@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { FIELDS, PAPER_FIELDS, SHAPES, START } from './form';
 import { readLink, writeLink, type Setup } from './link';
 
-const DEFAULT: Setup = { shape: 'box', values: START, pattern: 'stripes', way: null };
+const DEFAULT: Setup = { shape: 'box', values: START, pattern: 'stripes', way: null, ribbon: null, ribbonColor: 'gold' };
 
 describe('writeLink', () => {
   it('is empty at the start', () => expect(writeLink(DEFAULT)).toBe(''));
@@ -13,17 +13,19 @@ describe('writeLink', () => {
     expect(writeLink({ ...DEFAULT, shape: 'bottle', values: { ...START, bottleDiameter: 9, bottleHeight: 24 } })).toBe('?shape=bottle&diameter=9&height=24');
     expect(writeLink({ ...DEFAULT, shape: 'soft', values: { ...START, softThickness: 4 }, way: 'box' })).toBe('?shape=soft&thickness=4&way=box');
     expect(writeLink({ ...DEFAULT, values: { ...START, x: 40 }, way: 'tube-20' })).toBe('?x=40&tube=20');
+    expect(writeLink({ ...DEFAULT, ribbon: 'cross', ribbonColor: 'red' })).toBe('?ribbon=cross&ribboncolor=red');
+    expect(writeLink({ ...DEFAULT, ribbon: 'band' })).toBe('?ribbon=band');
   });
   it('leaves out the sizes of other shapes', () => expect(writeLink({ ...DEFAULT, values: { ...START, diameter: 5 } })).toBe(''));
   it.each(Object.values(SHAPES))('has a different name for everything in a link for a $name', ({ fields }) => {
-    const names = [...[...fields, ...PAPER_FIELDS].map((f) => FIELDS[f].param), 'shape', 'pattern', 'tube', 'way'];
+    const names = [...[...fields, ...PAPER_FIELDS].map((f) => FIELDS[f].param), 'shape', 'pattern', 'tube', 'way', 'ribbon', 'ribboncolor'];
     expect(new Set(names).size).toBe(names.length);
   });
 });
 
 describe('readLink', () => {
   it('gives back what was written', () => {
-    const setups: Setup[] = [
+    const setups: Setup[] = ([
       DEFAULT,
       { shape: 'box', values: { ...START, x: 33.3, y: 1, z: 200, rollWidth: 300, seam: 0, endOverlap: 20 }, pattern: 'kraft', way: 'tube-33.3' },
       { shape: 'cylinder', values: { ...START, diameter: 0.1 + 0.9, length: 7.25, rollWidth: 50 }, pattern: 'checks', way: null },
@@ -33,7 +35,11 @@ describe('readLink', () => {
       { shape: 'soft', values: START, pattern: 'stripes', way: 'box' },
       { shape: 'bottle', values: START, pattern: 'stripes', way: null },
       { shape: 'bottle', values: { ...START, bottleDiameter: 6.5, bottleHeight: 32, seam: 1, endOverlap: 3 }, pattern: 'dots', way: null },
-    ];
+      { ribbon: 'band', ribbonColor: 'navy' },
+      { shape: 'cylinder', ribbon: 'cross' },
+      { shape: 'soft', way: 'box', ribbon: 'cross', ribbonColor: 'cream' },
+      { shape: 'bottle', ribbon: 'neck', ribbonColor: 'red' },
+    ] satisfies Partial<Setup>[]).map((setup) => ({ ...DEFAULT, ...setup }));
     for (const setup of setups) expect(readLink(writeLink(setup))).toEqual(setup);
   });
 
@@ -46,6 +52,9 @@ describe('readLink', () => {
     ['broken encoding', '?x=%E0%A4%A&%%%=1&&=='],
     ['a tube along no side', '?tube=17'],
     ['a way that is not one of a box', '?way=pouch'],
+    ['a ribbon that does not suit a box', '?ribbon=neck&ribboncolor=red'],
+    ['a colour without a ribbon', '?ribboncolor=red'],
+    ['an unknown colour', '?ribboncolor=pink'],
   ])('falls back on %s', (_name, query) => expect(readLink(query)).toEqual(DEFAULT));
 
   it('keeps what is right next to what is wrong', () => {

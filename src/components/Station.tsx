@@ -3,6 +3,7 @@ import { FIELDS, isValid, PAPER_FIELDS, perField, SHAPES, type Field, type Shape
 import { cmUp } from '../lib/format';
 import { readLink, writeLink } from '../lib/link';
 import { PATTERNS } from '../lib/patterns';
+import { RIBBON_COLORS, RIBBON_NAMES, ribbonLength, ribbonStyles, type RibbonStyle } from '../lib/ribbon';
 import { acrossSize } from '../lib/sheet';
 import { TUBE, type Way } from '../lib/ways';
 import { wrap } from '../lib/wrap';
@@ -25,6 +26,8 @@ export default function Station() {
   /** How far it is folded, and which kind of folding that is: another kind starts from the flat sheet. */
   const [folded, setFolded] = useState({ kind: '', progress: 0 });
   const [pattern, setPattern] = useState(() => PATTERNS.find((p) => p.id === start.pattern)!);
+  const [ribbonPicked, setRibbonPicked] = useState(start.ribbon);
+  const [ribbonColor, setRibbonColor] = useState(() => RIBBON_COLORS.find((c) => c.id === start.ribbonColor)!);
 
   const edit = (field: Field, raw: string) => {
     setText((t) => ({ ...t, [field]: raw }));
@@ -45,13 +48,21 @@ export default function Station() {
   const giftArea = SHAPES[shape].area(values);
   const way = ways.find((w) => w.id === wayId) ?? ways[0];
   const { sheet } = way;
-  const wrapped = useMemo(() => wrap(sheet), [sheet]);
+  // Another shape keeps the ribbon, in a style that it can have.
+  const styles = ribbonStyles(shape);
+  const ribbon = ribbonPicked && (styles.find((s) => s === ribbonPicked) ?? styles[0]);
+  const wrapped = useMemo(() => wrap(sheet, ribbon), [sheet, ribbon]);
 
   const kind = `${shape} ${sheet.shape}`;
-  const progress = folded.kind === kind ? folded.progress : 0;
+  const progress = folded.kind === kind ? Math.min(folded.progress, wrapped.steps.length - 1) : 0;
   const setProgress = (p: number) => setFolded({ kind, progress: p });
 
-  const query = writeLink({ shape, values, pattern: pattern.id, way: way === ways[0] ? null : way.id });
+  const pickRibbon = (style: RibbonStyle | null) => {
+    setRibbonPicked(style);
+    if (style) setProgress(Infinity); // straight to the last step, to see it
+  };
+
+  const query = writeLink({ shape, values, pattern: pattern.id, way: way === ways[0] ? null : way.id, ribbon, ribbonColor: ribbonColor.id });
   useEffect(() => {
     if (query === location.search) return;
     const timer = setTimeout(() => history.replaceState(history.state, '', location.pathname + query + location.hash), LINK_DELAY);
@@ -73,8 +84,8 @@ export default function Station() {
   return (
     <div className="station">
       <section className="stage" aria-label="3D view">
-        <Scene sheet={sheet} wrap={wrapped} pattern={pattern} progress={progress} />
-        <Steps key={kind} steps={wrapped.steps} progress={progress} onProgress={setProgress} />
+        <Scene sheet={sheet} wrap={wrapped} pattern={pattern} ribbonColor={ribbonColor.color} progress={progress} />
+        <Steps key={`${kind} ${ribbon}`} steps={wrapped.steps} progress={progress} onProgress={setProgress} />
       </section>
 
       <aside className="panel">
@@ -88,6 +99,7 @@ export default function Station() {
             <span>Cut a sheet of</span>
             <strong>{cmUp(sheet.around)} × {cmUp(sheet.along)} cm</strong>
             <span>{cmUp(sheet.cut)} cm of roll · {Math.ceil(sheet.area)} cm² of paper for a {Math.ceil(giftArea)} cm² {SHAPES[shape].noun}</span>
+            {ribbon && <span className="result-ribbon">Ribbon: <b>{ribbonLength(sheet, ribbon)} cm</b>, bow included</span>}
             {way.first && <b>{way.first}</b>}
         </div>
         {!sheet.fits && <p className="warn">This roll is too narrow. You need one at least {cmUp(acrossSize(sheet))} cm wide, or several sheets taped together.</p>}
@@ -100,6 +112,18 @@ export default function Station() {
           <div className="patterns" role="group" aria-label="Pattern">
             {PATTERNS.map((p) => <button key={p.id} type="button" aria-pressed={p === pattern} onClick={() => setPattern(p)}>{p.name}</button>)}
         </div>
+
+        <h2>Ribbon</h2>
+        <div className="patterns" role="group" aria-label="Ribbon">
+          {[null, ...styles].map((s) => <button key={s} type="button" aria-pressed={s === ribbon} onClick={() => pickRibbon(s)}>{s ? RIBBON_NAMES[s] : 'None'}</button>)}
+        </div>
+        {ribbon && (
+          <div className="patterns" role="group" aria-label="Ribbon colour">
+            {RIBBON_COLORS.map((c) => (
+              <button key={c.id} type="button" aria-pressed={c === ribbonColor} onClick={() => setRibbonColor(c)}><i style={{ background: c.color }} />{c.name}</button>
+            ))}
+          </div>
+        )}
 
         {ways.length > 1 && (
           <>

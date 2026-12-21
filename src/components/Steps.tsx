@@ -1,5 +1,5 @@
 // The step slider under the scene: drag to fold, click a step to watch it, or play them all.
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import type { Step } from '../lib/steps';
 
 const SECONDS_PER_STEP = 1.6;
@@ -49,7 +49,8 @@ export default function Steps({ steps, progress, onProgress }: Props) {
         <input type="range" min={0} max={last} step={0.01} value={progress} aria-label="Folding progress"
           aria-valuetext={steps[current].title} onChange={(e) => { stop(); onProgress(Number(e.target.value)); }} />
       </div>
-      <ol>
+      {/* On a phone, more than eight numbers go in two rows. */}
+      <ol style={{ '--columns': steps.length > 8 ? Math.ceil(steps.length / 2) : steps.length } as CSSProperties}>
         {steps.map((s, i) => (
           <li key={s.title}>
             <button type="button" aria-current={i === current ? 'step' : undefined} aria-label={`${i + 1}. ${s.title}`} onClick={() => animate(progress, i)}>

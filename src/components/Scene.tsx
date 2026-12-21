@@ -18,12 +18,14 @@ interface Props {
   sheet: Sheet;
   wrap: Wrap;
   pattern: Pattern;
+  ribbonColor: string;
   progress: number;
 }
 
 interface Api {
   setSheet: (o: Sheet, w: Wrap) => void;
   setPattern: (p: Pattern) => void;
+  setRibbonColor: (color: string) => void;
   setProgress: (p: number) => void;
   reset: () => void;
   dispose: () => void;
@@ -68,6 +70,10 @@ function createScene(host: HTMLElement): Api {
   /** Something soft, with a line around its middle. */
   const softGift = new THREE.Group().add(new THREE.Mesh(new THREE.BufferGeometry(), cloth), new THREE.LineLoop(new THREE.BufferGeometry(), line));
   const string = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshToonMaterial({ color: 0xf2c14e, gradientMap: pushed.gradientMap }));
+  // Its edges are dark triangles instead of lines, so it is not pushed back: that would let the lines of the paper through.
+  const satin = new THREE.MeshToonMaterial({ gradientMap: pushed.gradientMap, side: THREE.DoubleSide });
+  const ribbon = new THREE.Mesh(new THREE.BufferGeometry(), [satin, new THREE.MeshBasicMaterial({ color: INK, side: THREE.DoubleSide })]);
+  ribbon.frustumCulled = false;
   const gift = new THREE.Group().add(boxGift, turnedGift, softGift, string);
   const turn = ({ side, sides, color }: NonNullable<Wrap['turned']>) => {
     const surface = new THREE.MeshToonMaterial({ ...pushed, color: color ?? card.color });
@@ -103,7 +109,7 @@ function createScene(host: HTMLElement): Api {
   });
   const meshes = [new THREE.Mesh(paper, print), new THREE.Mesh(paper, inside), new THREE.LineSegments(creases, line)];
   for (const m of meshes) m.frustumCulled = false; // the points move, the bounds would go stale
-  root.add(gift, ...stickers, ...meshes);
+  root.add(gift, ribbon, ...stickers, ...meshes);
 
   const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 2000);
   const controls = new OrbitControls(camera, renderer.domElement);
@@ -115,6 +121,8 @@ function createScene(host: HTMLElement): Api {
 
   let sheet: Sheet | null = null;
   let wrap: Wrap | null = null;
+  /** How far everything has got, and how far the paper: it stays finished while the ribbon is tied. */
+  let all = 0;
   let progress = 0;
   let faces: { part: Part; at: P2 }[] = [];
   /** Drawn from one moment on, until another. */
@@ -134,7 +142,8 @@ function createScene(host: HTMLElement): Api {
     const { clientWidth: w, clientHeight: h } = host;
     if (!w || !h) return;
     renderer.setSize(w, h, false);
-    const giftDiag = Math.hypot(...wrap.size) * root.scale.x;
+    // On a tiny gift the bow is the bigger of the two.
+    const giftDiag = Math.max(Math.hypot(...wrap.size), wrap.ribbon ? wrap.ribbon.span * 1.2 + wrap.size[1] : 0) * root.scale.x;
     const flat = 1 - THREE.MathUtils.smoothstep(progress, ...(wrap.closeIn ?? [1, 4]));
     const need = THREE.MathUtils.lerp(giftDiag * 1.35, SIZE * 1.12, flat);
     const aspect = w / h;
@@ -150,8 +159,30 @@ function createScene(host: HTMLElement): Api {
     render();
   };
 
+  /** Ties the ribbon around the finished gift, which is tipped up when the ribbon turns underneath. */
+  const tie = () => {
+    const { points, dark } = wrap?.ribbon?.mesh(all) ?? { points: [], dark: [] };
+    ribbon.geometry.dispose();
+    ribbon.geometry = new THREE.BufferGeometry();
+    // The light triangles first, then the dark ones.
+    const order = [false, true].map((d) => dark.flatMap((is, i) => (is === d ? points.slice(3 * i, 3 * i + 3) : [])));
+    ribbon.visible = points.length > 0;
+    if (ribbon.visible) {
+      ribbon.geometry.setAttribute('position', new THREE.Float32BufferAttribute(order.flat(2), 3));
+      ribbon.geometry.computeVertexNormals();
+      ribbon.geometry.addGroup(0, order[0].length, 0);
+      ribbon.geometry.addGroup(order[0].length, order[1].length, 1);
+    }
+    const tip = -(wrap?.ribbon?.tip(all) ?? 0);
+    const middle = ((wrap?.size[1] ?? 0) / 2) * root.scale.x;
+    root.rotation.x = tip;
+    root.position.set(0, middle * (1 - Math.cos(tip)), -middle * Math.sin(tip));
+  };
+
   const refold = () => {
     if (!sheet || !wrap) return;
+    progress = Math.min(all, wrap.ribbon?.paperDone ?? Infinity);
+    tie();
     const lines = edges.filter(({ from, until }) => progress >= from && progress < until);
     for (const [geometry, points] of [[paper, faces], [creases, lines]] as const) {
       const pos = geometry.getAttribute('position') as THREE.BufferAttribute;
@@ -176,7 +207,7 @@ function createScene(host: HTMLElement): Api {
     stickers.forEach((sticker, i) => {
       sticker.visible = shown > 0;
       // Comes in from outside and lands on the pleats.
-      sticker.position.set(x, y, (i ? -1 : 1) * (length / 2 + gap * 4 + (1 - shown) * length * 0.4));
+      sticker.position.set(x, y, (i ? -1 : 1) * (length / 2 + (wrap?.sticker?.out ?? 0) + (1 - shown) * length * 0.4));
       sticker.scale.setScalar((wrap?.sticker?.radius ?? 1) * Math.min(1, shown * 4) || 1);
     });
     fit();
@@ -239,8 +270,12 @@ function createScene(host: HTMLElement): Api {
       print.needsUpdate = true;
       render();
     },
+    setRibbonColor(color) {
+      satin.color.set(color);
+      render();
+    },
     setProgress(p) {
-      progress = p;
+      all = p;
       refold();
     },
     reset,
@@ -255,7 +290,7 @@ function createScene(host: HTMLElement): Api {
   };
 }
 
-export default function Scene({ sheet, wrap, pattern, progress }: Props) {
+export default function Scene({ sheet, wrap, pattern, ribbonColor, progress }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const api = useRef<Api | null>(null);
   const [failed, setFailed] = useState(false);
@@ -274,6 +309,7 @@ export default function Scene({ sheet, wrap, pattern, progress }: Props) {
   }, []);
   useEffect(() => api.current?.setSheet(sheet, wrap), [sheet, wrap]);
   useEffect(() => api.current?.setPattern(pattern), [pattern]);
+  useEffect(() => api.current?.setRibbonColor(ribbonColor), [ribbonColor]);
   useEffect(() => api.current?.setProgress(progress), [progress]);
 
   return (

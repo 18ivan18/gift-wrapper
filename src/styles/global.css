@@ -61,9 +61,12 @@ button[aria-pressed='true'] { border-color: var(--accent); background: var(--acc
 .shapes button { padding-inline: 0.2rem; } /* four of them fit in one row of a 320 px phone */
 .patterns { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-bottom: 1.1rem; }
 
+.patterns i { display: inline-block; width: 0.8em; height: 0.8em; margin-right: 0.45em; border: 1px solid var(--ink-soft); border-radius: 50%; vertical-align: -0.05em; }
+
 .result { display: flex; flex-direction: column; margin-bottom: 1.1rem; padding: 0.8rem 0.9rem; border-radius: 10px; background: var(--surface); border: 1px solid var(--line); font-size: 0.85rem; color: var(--ink-soft); }
 .result strong { font-size: 1.7rem; line-height: 1.25; color: var(--ink); font-variant-numeric: tabular-nums; }
 .result b { margin-top: 0.4rem; color: var(--ink); }
+.result .result-ribbon b { margin: 0; }
 .share { display: grid; gap: 0.6rem; margin-bottom: 1.1rem; }
 .share .field span { display: block; margin-bottom: 0.35rem; }
 .options { display: grid; gap: 0.4rem; }
@@ -111,9 +114,8 @@ button[aria-pressed='true'] { border-color: var(--accent); background: var(--acc
   .result { padding: 0.6rem 0.8rem; }
   .scene { height: 42svh; min-height: 16rem; }
   .steps, .cut { padding: 0.8rem; }
-  /* only the numbers fit in one row; the step's name moves to its text */
-  .steps ol { flex-wrap: nowrap; }
-  .steps li { flex: 1; }
+  /* only the numbers fit, in one row or two; the step's name moves to its text */
+  .steps ol { display: grid; grid-template-columns: repeat(var(--columns), minmax(0, 1fr)); }
   .steps li button { width: 100%; min-height: 2.75rem; padding: 0; border-color: var(--line); font-size: 0.95rem; }
   .steps li button span { display: none; }
   .steps p { min-height: 7.5em; font-size: 0.95rem; }

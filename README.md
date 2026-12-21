@@ -6,7 +6,7 @@ Type in the size of a box, a cylinder, a bottle or something soft and get the sh
 
 ![A box being wrapped in striped paper, with its measurements and the sheet to cut](docs/screenshot.png)
 
-The address bar always holds a link to the gift you typed in, for example `?shape=cylinder&diameter=5&height=60&pattern=dots`. **Copy link** copies it. A way to wrap it other than the best one is in the link too: `tube=20` or `way=diagonal` for a box, `way=box` or `way=pouch` for something soft.
+The address bar always holds a link to the gift you typed in, for example `?shape=cylinder&diameter=5&height=60&pattern=dots`. **Copy link** copies it. A way to wrap it other than the best one is in the link too: `tube=20` or `way=diagonal` for a box, `way=box` or `way=pouch` for something soft. A ribbon is `ribbon=cross`, `band` or `neck`, with `ribboncolor=red`, `cream` or `navy` if it is not gold.
 
 ## Run it
 
@@ -59,8 +59,20 @@ The pouch is an envelope from one sheet: fold both sides over into a flat tube w
 
 Folding the empty pouch is exact. The bulge of the filled one is approximate: the paper keeps its width, and its length along the middle, but comes out too short near the corners, where real paper crumples.
 
+A ribbon is optional, and is tied in extra steps after the paper. The piece to cut is the way around the finished gift plus an allowance for the bow, rounded up to 5 cm:
+
+- cross on a box: `2 × (length + height) + 2 × (width + height)`, once around each way
+- band on a box: once around the shorter way
+- band on a cylinder: `π × diameter`; a cross adds `2 × (height + diameter)`
+- on a pouch: `2 × pouch width`; a cross adds `2 × pouch length`
+- on a bottle: once around the gathered neck
+- the bow: `5 × its span`, where the span is `0.6 × √(length × width)` of the side it sits on, between 5 and 30 cm
+
+The five spans are a rule of thumb: the two loops take about 2.4 of them, the tails 0.8 each, and the rest is for the knots and for trimming. The ribbon in the 3D view is pulled tight, so its path is the convex outline of the finished paper; a test compares its length with these formulas. The bow itself is stylised, and where the ends cross underneath it shows two flat strands instead of a twist.
+
 - `src/lib/sheet.ts`: the paper calculator
 - `src/lib/fold.ts` (box), `src/lib/diagonal.ts` (box, diagonally), `src/lib/roll.ts` (cylinder), `src/lib/bottle.ts` (bottle, on top of the cylinder) and `src/lib/pouch.ts` (soft): the fold lines, and where the paper is at every moment
+- `src/lib/ribbon.ts`: the ribbon's length, and its shape while it is tied
 - `src/lib/ways.ts`: the ways to wrap each shape, best first
 - `src/lib/wrap.ts`: what the views need to know about any shape
 - `src/lib/form.ts`: the sizes to ask for, their limits and starting values, and each shape's calculator

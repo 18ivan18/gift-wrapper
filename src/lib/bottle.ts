@@ -149,6 +149,9 @@ export function tieRing(o: BottleSheet): { height: number; radius: number } {
   return { height, radius: outer };
 }
 
+/** The outer folds of the finished paper from the base up, as [height, radius]. */
+export const neckProfile = (o: BottleSheet): P2[] => rings(o, LAST_BOTTLE_STEP).map(({ height, outer }) => [height, outer]);
+
 /** The roll's pose; from the flat sheet's middle to the tube's, then upright, turning about its middle to stay in view. */
 export function bottlePose(o: BottleSheet, progress: number): Required<Pose> {
   return {

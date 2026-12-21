@@ -3,6 +3,7 @@ import { DIAGONAL_STEP } from './diagonal';
 import { cm, cmUp } from './format';
 import { STEP } from './fold';
 import { POUCH_STEP } from './pouch';
+import { bowFor, ribbonLength, type RibbonStyle } from './ribbon';
 import { ROLL_STEP } from './roll';
 import type { BottleSheet, BoxSheet, CylinderSheet, DiagonalSheet, PouchSheet, Sheet } from './sheet';
 
@@ -122,4 +123,29 @@ export function pouchSteps(o: PouchSheet): Step[] {
     close: { title: 'Close', text: `Press the opening flat, fold it over by ${cmUp(o.flap)} cm and tape it. Turn the pouch over: the smooth side is the front.` },
   };
   return (Object.keys(POUCH_STEP) as (keyof typeof POUCH_STEP)[]).map((k) => list[k]);
+}
+
+/** The steps of the paper and then those of the ribbon. On a bottle the ribbon is tied instead of the string. */
+export function ribbonSteps(o: Sheet, style: RibbonStyle, paper: Step[]): Step[] {
+  const { width, tail } = bowFor(o);
+  const cut = `Cut ${ribbonLength(o, style)} cm of ribbon, about ${cm(width)} cm wide.`;
+  const bow: Step = { title: 'Bow', text: `Make a loop with each end, cross the loops and pull one through under the other. Pull the bow tight and trim both tails to about ${Math.round(tail)} cm, with a small notch.` };
+  if (style === 'neck')
+    return [...paper.slice(0, -1), {
+      title: 'Tie',
+      text: `${cut} Put its middle behind the neck, just above the shoulder, bring both ends to the front and tie a tight knot. Then pull the paper above it open into a loose ruffle.`,
+    }, bow];
+  if (style === 'band')
+    return [...paper,
+      { title: 'Ribbon', text: `${cut} Put the gift down on the middle of it, so that it runs around the middle of the gift, and bring both ends up to the top. A bit of tape underneath keeps it from slipping.` },
+      { title: 'Knot', text: 'Cross the two ends on top, pull them tight and tie a knot.' },
+      bow,
+    ];
+  const round = o.shape === 'cylinder';
+  return [...paper,
+    { title: 'Ribbon', text: `${cut} Lay its middle across the middle of the top and bring both ends down ${round ? 'around the sides' : 'the two sides'}.` },
+    { title: 'Cross', text: `Tip the gift up. Cross the two ends under the middle and give them a quarter turn, so that they run the other way. Pull them tight, set the gift down and bring them up ${round ? 'over its two round ends' : 'the other two sides'} to the top.` },
+    { title: 'Knot', text: 'Slip one end under the ribbon in the middle of the top, pull both ends tight and tie a knot.' },
+    bow,
+  ];
 }

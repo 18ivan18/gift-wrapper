@@ -3,9 +3,10 @@ import { bottleFolder, bottleForm, bottlePieces, bottlePose, bottleRoll, innerFo
 import { DIAGONAL_STEP, diagonalLines, diagonalPieces, diagonalPlace, toSheet, type DiagonalPiece } from './diagonal';
 import { foldLines, pieces, place, type P2, type P3 } from './fold';
 import { itemOutline, pouchFolder, pouchPieces, pouchPose } from './pouch';
+import { ribbonView, type RibbonStyle, type RibbonView } from './ribbon';
 import { apothem, cornerRadius, pose, ROLL_STEP, rollPieces, rollPlace, type Pose } from './roll';
 import type { BottleSheet, BoxSheet, CylinderSheet, DiagonalSheet, PouchSheet, Sheet } from './sheet';
-import { bottleSteps, boxSteps, cylinderSteps, diagonalSteps, pouchSteps, type Step } from './steps';
+import { bottleSteps, boxSteps, cylinderSteps, diagonalSteps, pouchSteps, ribbonSteps, type Step } from './steps';
 
 /** A flat piece of the sheet, the lines to draw on it, and where its points are in 3D. */
 export interface Part {
@@ -31,10 +32,12 @@ export interface Wrap {
   pose: (progress: number) => Pose;
   /** From when to when the view closes in from the flat sheet to the gift. Steps 1 to 4 when missing. */
   closeIn?: [number, number];
-  /** The stickers over the pleats: how big, and how far they are on. */
-  sticker?: { radius: number; shown: (progress: number) => number };
+  /** The stickers over the pleats: how big, how far out from the ends, and how far they are on. */
+  sticker?: { radius: number; out: number; shown: (progress: number) => number };
   /** The string around the neck: how big, where along the tube, and how far it is on. */
   tie?: { radius: number; z: number; shown: (progress: number) => number };
+  /** A ribbon, tied after the last step of the paper. */
+  ribbon?: RibbonView;
   /** For the cutting plan: fold lines, where the gift goes, and a line with a name. `label` stands in the middle between `from` and `to`. */
   folds: P2[][];
   spot: { from: P2; to: P2; label: string; outline?: P2[] };
@@ -116,7 +119,7 @@ function wrapCylinder(o: CylinderSheet): Wrap {
     size: [2 * cornerRadius(o), 2 * apothem(o), o.length],
     turned: { side: [[half - thin, cornerRadius(o) - thin], [thin - half, cornerRadius(o) - thin]], sides: o.sides },
     pose: (progress) => pose(o, progress),
-    sticker: { radius: o.diameter * 0.17, shown: (progress) => Math.max(0, progress - ROLL_STEP.pleat) },
+    sticker: { radius: o.diameter * 0.17, out: Math.max(o.length, 2 * cornerRadius(o)) * 0.016, shown: (progress) => Math.max(0, progress - ROLL_STEP.pleat) },
     folds,
     // Seen from above, against the edge it is rolled from.
     spot: { from: [-edge, -half], to: [Math.min(edge, -edge + o.diameter), half], label: 'start here' },
@@ -174,7 +177,7 @@ function wrapPouch(o: PouchSheet): Wrap {
   };
 }
 
-export function wrap(o: Sheet): Wrap {
+function wrapPaper(o: Sheet): Wrap {
   switch (o.shape) {
     case 'box': return wrapBox(o);
     case 'diagonal': return wrapDiagonal(o);
@@ -182,4 +185,18 @@ export function wrap(o: Sheet): Wrap {
     case 'bottle': return wrapBottle(o);
     case 'pouch': return wrapPouch(o);
   }
+}
+
+export function wrap(o: Sheet, ribbon: RibbonStyle | null = null): Wrap {
+  const paper = wrapPaper(o);
+  if (!ribbon) return paper;
+  const last = paper.steps.length - 1;
+  const finished = paper.parts.map((part) => part.corners.map((p) => part.at(p, last)));
+  if (paper.sticker) {
+    const { radius, out } = paper.sticker;
+    const [, high, long] = paper.size;
+    for (const end of [-1, 1]) finished.push([-radius, radius].flatMap((x): P3[] => [-radius, radius].map((y) => [x, high / 2 + y, end * (long / 2 + out)])));
+  }
+  // The ribbon is what ties a bottle, instead of the string.
+  return { ...paper, tie: undefined, steps: ribbonSteps(o, ribbon, paper.steps), ribbon: ribbonView(o, ribbon, finished, last, paper.pose(last).y - paper.size[2] / 2) };
 }
