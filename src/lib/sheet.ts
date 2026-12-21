@@ -1,5 +1,5 @@
 // How much paper a gift needs: a tube around it, then folded ends (box), pleated ends (cylinder),
-// a pleated base and a gathered neck (bottle), or a pouch (something soft). All lengths are in cm.
+// a box turned on its sheet (diagonal), a pleated base and a gathered neck (bottle), or a pouch (something soft). All lengths are in cm.
 import { bottleForm } from './bottle';
 
 export type Dims = [number, number, number];
@@ -64,7 +64,17 @@ export interface PouchSheet extends Cut {
   item: Dims;
 }
 
-export type Sheet = BoxSheet | CylinderSheet | BottleSheet | PouchSheet;
+/** A box lying turned on its sheet, on its largest side, whose four corners fold in over it. */
+export interface DiagonalSheet extends Omit<Cut, 'flap'> {
+  shape: 'diagonal';
+  /** With `length`, the side it lies on. */
+  width: number;
+  height: number;
+  /** The angle between the box's length and the sheet's `along`, in radians: up to 45°. */
+  turn: number;
+}
+
+export type Sheet = BoxSheet | DiagonalSheet | CylinderSheet | BottleSheet | PouchSheet;
 
 /** Puts across the roll whichever side fits and leaves the shorter cut. */
 function layOut(around: number, along: number, rollWidth: number) {
@@ -155,15 +165,39 @@ export const boxFor = (size: Dims): Dims => size.map((n) => Math.ceil(n + 1 - 1e
 
 export const acrossSize = (o: Sheet): number => (o.across === 'around' ? o.around : o.along);
 
-/** One sheet per different box side, best first: those that fit, by roll used, then by area. */
+/** Best first: those that fit, by roll used, then by area. */
+function byRoll(a: Sheet, b: Sheet): number {
+  if (a.fits !== b.fits) return a.fits ? -1 : 1;
+  if (!a.fits) return acrossSize(a) - acrossSize(b); // nothing fits: least roll width needed
+  return a.cut - b.cut || a.area - b.area;
+}
+
+/** One sheet per different box side, best first. */
 export function sheetOptions([x, y, z]: Dims, s: Settings): BoxSheet[] {
   const all = [sheetFor(x, y, z, s), sheetFor(y, x, z, s), sheetFor(z, x, y, s)];
   const unique = all.filter((o, i) => all.findIndex((other) => other.length === o.length) === i);
-  return unique.sort((a, b) => {
-    if (a.fits !== b.fits) return a.fits ? -1 : 1;
-    if (!a.fits) return acrossSize(a) - acrossSize(b); // nothing fits: least roll width needed
-    return a.cut - b.cut || a.area - b.area;
+  return unique.sort(byRoll);
+}
+
+/**
+ * The sheet around a box of a x b x h (a >= b >= h) that lies on its a x b side, turned by an angle.
+ * - Its edges must pass the top corners of the four sides as they lie unfolded around the box. That takes
+ *   `a cos + b sin + 2 h cos` along and `a sin + b cos + 2 h cos` around, for angles up to 45°.
+ * - The corners must also meet on the top. They do from the angle where the box's diagonal runs along the sheet, up to 45°.
+ * In between the sheet is never smaller than at both of these angles, so only those two are compared.
+ * There the edges of the paper just meet; `seam` more on both sides makes them overlap by that much.
+ * Null when a corner of the paper would reach past the far edge of the top: on long, thin or tiny boxes.
+ */
+export function diagonalSheet(size: Dims, s: Settings): DiagonalSheet | null {
+  const [length, width, height] = [...size].sort((a, b) => b - a);
+  const sheets = [Math.PI / 4, Math.atan2(width, length)].flatMap((turn): DiagonalSheet[] => {
+    const [cos, sin] = [Math.cos(turn), Math.sin(turn)];
+    const along = length * cos + width * sin + 2 * height * cos + s.seam;
+    const around = length * sin + width * cos + 2 * height * cos + s.seam;
+    const tip = (along * sin + around * cos) / 2 - width / 2 - height; // how far the largest corner reaches over the top
+    return tip > width + 1e-9 ? [] : [{ shape: 'diagonal', length, width, height, turn, seam: s.seam, ...layOut(around, along, s.rollWidth) }];
   });
+  return sheets.sort(byRoll)[0] ?? null;
 }
 
 export const boxArea = ([x, y, z]: Dims): number => 2 * (x * y + y * z + x * z);

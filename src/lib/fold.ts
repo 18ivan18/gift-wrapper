@@ -41,7 +41,7 @@ export function foldLines(o: BoxSheet): number[] {
 }
 
 /** The part of a convex polygon where `f`, which is linear, is not negative. */
-function clip(corners: P2[], f: (p: P2) => number): P2[] {
+export function clip(corners: P2[], f: (p: P2) => number): P2[] {
   const out: P2[] = [];
   corners.forEach((a, i) => {
     const b = corners[(i + 1) % corners.length];
@@ -56,7 +56,7 @@ function clip(corners: P2[], f: (p: P2) => number): P2[] {
   return out;
 }
 
-const areaOf = (c: P2[]): number => c.reduce((sum, [x, y], i) => sum + x * c[(i + 1) % c.length][1] - y * c[(i + 1) % c.length][0], 0) / 2;
+export const areaOf = (c: P2[]): number => c.reduce((sum, [x, y], i) => sum + x * c[(i + 1) % c.length][1] - y * c[(i + 1) % c.length][0], 0) / 2;
 
 /** The box corners at the two ends of a column's flap. Walls have none: they tuck in whole. */
 function gussets(o: BoxSheet, column: Column): Gusset[] {
@@ -94,7 +94,7 @@ export function pieces(o: BoxSheet): Piece[] {
 const clamp01 = (x: number) => Math.min(1, Math.max(0, x));
 const ease = (x: number) => x * x * (3 - 2 * x);
 /** How far the fold that runs from progress `from` to `to` has turned: 0 to 90°, in radians. */
-const turn = (progress: number, from: number, to: number) => (ease(clamp01((progress - from) / (to - from))) * Math.PI) / 2;
+export const turn = (progress: number, from: number, to: number) => (ease(clamp01((progress - from) / (to - from))) * Math.PI) / 2;
 
 /** A column's flat cross-section: its hinge, the way s grows away from it, and the way into the box. */
 interface Frame {
@@ -125,7 +125,7 @@ function frame(o: BoxSheet, column: Column, progress: number): Frame {
 }
 
 /** Space between layers of paper, so they do not flicker through each other. */
-export const layerGap = (o: BoxSheet): number => Math.max(o.length, o.width) * 0.0012;
+export const layerGap = (o: { length: number; width: number }): number => Math.max(o.length, o.width) * 0.0012;
 
 /** Order of the layers on the end face, from the box outwards: [flap, its triangles]. */
 const END_LAYER: Record<Column, [number, number]> = {

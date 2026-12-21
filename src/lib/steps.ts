@@ -1,9 +1,10 @@
 import { BOTTLE_STEP } from './bottle';
+import { DIAGONAL_STEP } from './diagonal';
 import { cm, cmUp } from './format';
 import { STEP } from './fold';
 import { POUCH_STEP } from './pouch';
 import { ROLL_STEP } from './roll';
-import type { BottleSheet, BoxSheet, CylinderSheet, PouchSheet, Sheet } from './sheet';
+import type { BottleSheet, BoxSheet, CylinderSheet, DiagonalSheet, PouchSheet, Sheet } from './sheet';
 
 export interface Step {
   title: string;
@@ -32,6 +33,29 @@ export function boxSteps(o: BoxSheet): Step[] {
     },
   };
   return (Object.keys(STEP) as (keyof typeof STEP)[]).map((k) => list[k]);
+}
+
+/** What to do with a box lying turned on its sheet, in the order of DIAGONAL_STEP. */
+export function diagonalSteps(o: DiagonalSheet): Step[] {
+  const square = o.turn > Math.PI / 4 - 1e-9;
+  const list: Record<keyof typeof DIAGONAL_STEP, Step> = {
+    cut: cutStep(o),
+    place: {
+      title: 'Place',
+      text: `Put the box in the middle on its ${cmUp(o.length)} × ${cmUp(o.width)} cm face and turn it ${square ? '45°, so that each side faces a corner of the sheet.' : `until its diagonal, from corner to corner, runs along the ${cmUp(o.along)} cm side of the sheet.`}`,
+    },
+    first: { title: 'First corner', text: `Take the corner of the paper beside one ${cmUp(o.length)} cm side, pull it up and over the box and hold it down with a bit of tape. Crease the edges.` },
+    second: {
+      title: 'Second corner',
+      text: 'Go to the next side. Where it meets the first one, fold the loose paper in flat against the box, so that the new fold runs straight up the edge of the box. Then bring this corner up and over the top.',
+    },
+    third: { title: 'Third corner', text: 'Do the same on the opposite side: tuck in the loose paper, pull the corner up tight and fold it over the top.' },
+    last: {
+      title: 'Last corner',
+      text: `Tuck in the loose paper on both sides, bring the last corner over and tape it down. ${o.seam > 0 ? `Its edges should overlap the others by about ${cm(o.seam)} cm.` : 'The edges only just meet, so fold exactly or cover the gaps with tape.'}`,
+    },
+  };
+  return (Object.keys(DIAGONAL_STEP) as (keyof typeof DIAGONAL_STEP)[]).map((k) => list[k]);
 }
 
 type RoundSheet = CylinderSheet | BottleSheet;

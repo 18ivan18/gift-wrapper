@@ -135,7 +135,7 @@ function createScene(host: HTMLElement): Api {
     if (!w || !h) return;
     renderer.setSize(w, h, false);
     const giftDiag = Math.hypot(...wrap.size) * root.scale.x;
-    const flat = 1 - THREE.MathUtils.smoothstep(progress, 1, 4);
+    const flat = 1 - THREE.MathUtils.smoothstep(progress, ...(wrap.closeIn ?? [1, 4]));
     const need = THREE.MathUtils.lerp(giftDiag * 1.35, SIZE * 1.12, flat);
     const aspect = w / h;
     // A soft gift waits beside the paper until it goes in. Seen from HOME, this is how far to the left it reaches.

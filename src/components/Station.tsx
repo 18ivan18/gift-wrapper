@@ -105,10 +105,11 @@ export default function Station() {
           <>
             <h2>Ways to wrap it</h2>
             <div className="options">
-              {ways.map(({ id, name, why, sheet: o }, i) => (
+              {ways.map(({ id, name, why, note, sheet: o }, i) => (
                 <button key={id} type="button" aria-pressed={id === way.id} onClick={() => setWayId(id)}>
                   <b>{name}{i === 0 && <em>best</em>}</b>
                   {i === 0 && why && <span>{why}</span>}
+                  {note && <span>{note}</span>}
                   <span>{cmUp(o.around)} × {cmUp(o.along)} cm · {o.fits ? `${cmUp(o.cut)} cm of roll` : 'does not fit the roll'}</span>
                 </button>
               ))}

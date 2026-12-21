@@ -1,10 +1,11 @@
 // One view of a wrapped gift for the scene, the cutting plan and the steps, whatever its shape.
 import { bottleFolder, bottleForm, bottlePieces, bottlePose, bottleRoll, innerForm, BOTTLE_STEP, tieLine, tieRing } from './bottle';
+import { DIAGONAL_STEP, diagonalLines, diagonalPieces, diagonalPlace, toSheet, type DiagonalPiece } from './diagonal';
 import { foldLines, pieces, place, type P2, type P3 } from './fold';
 import { itemOutline, pouchFolder, pouchPieces, pouchPose } from './pouch';
 import { apothem, cornerRadius, pose, ROLL_STEP, rollPieces, rollPlace, type Pose } from './roll';
-import type { BottleSheet, BoxSheet, CylinderSheet, PouchSheet, Sheet } from './sheet';
-import { bottleSteps, boxSteps, cylinderSteps, pouchSteps, type Step } from './steps';
+import type { BottleSheet, BoxSheet, CylinderSheet, DiagonalSheet, PouchSheet, Sheet } from './sheet';
+import { bottleSteps, boxSteps, cylinderSteps, diagonalSteps, pouchSteps, type Step } from './steps';
 
 /** A flat piece of the sheet, the lines to draw on it, and where its points are in 3D. */
 export interface Part {
@@ -28,6 +29,8 @@ export interface Wrap {
   soft?: P3;
   /** Its middle, once it has been put down. */
   pose: (progress: number) => Pose;
+  /** From when to when the view closes in from the flat sheet to the gift. Steps 1 to 4 when missing. */
+  closeIn?: [number, number];
   /** The stickers over the pleats: how big, and how far they are on. */
   sticker?: { radius: number; shown: (progress: number) => number };
   /** The string around the neck: how big, where along the tube, and how far it is on. */
@@ -40,22 +43,44 @@ export interface Wrap {
 
 const edges = (c: P2[]) => c.map((a, i): [P2, P2] => [a, c[(i + 1) % c.length]]);
 
-function wrapBox(o: BoxSheet): Wrap {
-  const parts = pieces(o).map((piece): Part => ({ corners: piece.corners, lines: edges(piece.corners), at: (p, progress) => place(o, piece, p, progress) }));
-  // Every edge between two pieces once: drawn twice, the dashes would fill each other's gaps.
+/** Every edge between two pieces once: drawn twice, the dashes would fill each other's gaps. */
+function uniqueEdges(lines: [P2, P2][]): P2[][] {
   const unique = new Map<string, P2[]>();
-  for (const line of parts.flatMap((p) => p.lines)) {
+  for (const line of lines) {
     const ends = [...line].sort((p, q) => p[0] - q[0] || p[1] - q[1]);
     unique.set(ends.flat().map((v) => v.toFixed(4)).join(), ends);
   }
+  return [...unique.values()];
+}
+
+function wrapBox(o: BoxSheet): Wrap {
+  const parts = pieces(o).map((piece): Part => ({ corners: piece.corners, lines: edges(piece.corners), at: (p, progress) => place(o, piece, p, progress) }));
   const [, , left, right] = foldLines(o);
   return {
     parts,
     steps: boxSteps(o),
     size: [o.width, o.height, o.length],
     pose: () => ({ x: 0, y: o.height / 2, turn: 0 }),
-    folds: [...unique.values()],
+    folds: uniqueEdges(parts.flatMap((p) => p.lines)),
     spot: { from: [left, -o.length / 2], to: [right, o.length / 2], label: 'box here' },
+  };
+}
+
+function wrapDiagonal(o: DiagonalSheet): Wrap {
+  const pieces = diagonalPieces(o);
+  const at = (piece: DiagonalPiece): Part['at'] => (p, progress) => diagonalPlace(o, piece, p, progress);
+  const parts = pieces.map((piece): Part => ({ corners: piece.corners, lines: [], at: at(piece) }));
+  // Lines are parts of their own, as each gets covered at another moment.
+  const lines = diagonalLines(o).map(({ piece, line, until }): Part => ({ corners: [], lines: [], covered: { lines: [line], from: until }, at: at(piece) }));
+  const [w, l] = [o.width / 2, o.length / 2];
+  return {
+    parts: [...parts, ...lines],
+    steps: diagonalSteps(o),
+    size: [o.width, o.height, o.length],
+    pose: () => ({ x: 0, y: o.height / 2, turn: 0 }),
+    closeIn: [DIAGONAL_STEP.third - 0.5, DIAGONAL_STEP.last], // the last and largest corner lies flat until then
+    folds: uniqueEdges(pieces.flatMap((p) => edges(p.corners))),
+    spot: { from: [-w, -w], to: [w, w], label: 'box here', outline: ([[-w, -l], [w, -l], [w, l], [-w, l]] as P2[]).map((p) => toSheet(o, p)) },
   };
 }
 
@@ -152,6 +177,7 @@ function wrapPouch(o: PouchSheet): Wrap {
 export function wrap(o: Sheet): Wrap {
   switch (o.shape) {
     case 'box': return wrapBox(o);
+    case 'diagonal': return wrapDiagonal(o);
     case 'cylinder': return wrapCylinder(o);
     case 'bottle': return wrapBottle(o);
     case 'pouch': return wrapPouch(o);

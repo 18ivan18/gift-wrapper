@@ -6,7 +6,7 @@ Type in the size of a box, a cylinder, a bottle or something soft and get the sh
 
 ![A box being wrapped in striped paper, with its measurements and the sheet to cut](docs/screenshot.png)
 
-The address bar always holds a link to the gift you typed in, for example `?shape=cylinder&diameter=5&height=60&pattern=dots`. **Copy link** copies it. A way to wrap it other than the best one is in the link too: `tube=20` for a box, `way=box` or `way=pouch` for something soft.
+The address bar always holds a link to the gift you typed in, for example `?shape=cylinder&diameter=5&height=60&pattern=dots`. **Copy link** copies it. A way to wrap it other than the best one is in the link too: `tube=20` or `way=diagonal` for a box, `way=box` or `way=pouch` for something soft.
 
 ## Run it
 
@@ -24,6 +24,15 @@ For a box lying on its `length × width` face, with `width ≥ height`, the shee
 - along the box: `length + 2 × flap`, where `flap = height / 2 + end overlap`
 
 The flap is capped at `width / 2`, where the corner folds would collide, and at `height`. The app compares wrapping along each of the three sides and picks the one that uses the least roll.
+
+A box can also be wrapped diagonally: it lies turned on the sheet, on its largest side, and the four corners of the paper fold in over it. For a box of `length ≥ width ≥ height`, turned by an angle of up to 45°, the sheet is:
+
+- one side: `length × cos + width × sin + 2 × height × cos + seam overlap`
+- the other: `length × sin + width × cos + 2 × height × cos + seam overlap`
+
+With that the paper reaches the top edge of every side. The corners also meet on the top from the angle where the box's diagonal runs along the sheet, up to 45°, where the sheet is a square of `(length + width + 2 × height) / √2 + seam overlap`. Between those two angles the sheet is never smaller than at both of them, so the app takes the better of the two. The edges on the top overlap by the seam overlap; the end overlap is not used. A test checks on many sizes of box that this covers everything and that a smaller sheet does not.
+
+Diagonal is harder to fold, so it is never the recommended way. It does not help on a narrow roll either: one of the tubes always fits on a narrower one. What it can save is length of roll, when the way around the box is just too long to lie across it. A 30 × 20 × 10 cm box on a 60 cm roll takes 51.5 cm of it instead of 62. It is not offered when a corner would reach past the far edge of the top, as on long, thin boxes.
 
 For a cylinder, the ends are closed with small pleats, about 1.3 cm wide (at least 6 and at most 96 of them), and the sheet is:
 
@@ -51,7 +60,7 @@ The pouch is an envelope from one sheet: fold both sides over into a flat tube w
 Folding the empty pouch is exact. The bulge of the filled one is approximate: the paper keeps its width, and its length along the middle, but comes out too short near the corners, where real paper crumples.
 
 - `src/lib/sheet.ts`: the paper calculator
-- `src/lib/fold.ts` (box), `src/lib/roll.ts` (cylinder), `src/lib/bottle.ts` (bottle, on top of the cylinder) and `src/lib/pouch.ts` (soft): the fold lines, and where the paper is at every moment
+- `src/lib/fold.ts` (box), `src/lib/diagonal.ts` (box, diagonally), `src/lib/roll.ts` (cylinder), `src/lib/bottle.ts` (bottle, on top of the cylinder) and `src/lib/pouch.ts` (soft): the fold lines, and where the paper is at every moment
 - `src/lib/ways.ts`: the ways to wrap each shape, best first
 - `src/lib/wrap.ts`: what the views need to know about any shape
 - `src/lib/form.ts`: the sizes to ask for, their limits and starting values, and each shape's calculator

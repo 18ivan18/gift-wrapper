@@ -27,6 +27,7 @@ describe('readLink', () => {
       DEFAULT,
       { shape: 'box', values: { ...START, x: 33.3, y: 1, z: 200, rollWidth: 300, seam: 0, endOverlap: 20 }, pattern: 'kraft', way: 'tube-33.3' },
       { shape: 'cylinder', values: { ...START, diameter: 0.1 + 0.9, length: 7.25, rollWidth: 50 }, pattern: 'checks', way: null },
+      { shape: 'box', values: { ...START, rollWidth: 60 }, pattern: 'stripes', way: 'diagonal' },
       { shape: 'soft', values: START, pattern: 'stripes', way: null },
       { shape: 'soft', values: { ...START, softLength: 40, softWidth: 12.5, softThickness: 9 }, pattern: 'dots', way: 'pouch' },
       { shape: 'soft', values: START, pattern: 'stripes', way: 'box' },
@@ -58,5 +59,6 @@ describe('readLink', () => {
     expect(readLink('?x=40&tube=20')).toEqual({ ...DEFAULT, values: { ...START, x: 40 }, way: 'tube-20' });
     expect(readLink('?tube=20.0').way).toBe('tube-20');
   });
+  it('drops diagonal for a box that is too long for it', () => expect(readLink('?x=60&y=5&z=5&way=diagonal').way).toBeNull());
   it('ignores the way to wrap a box for a cylinder', () => expect(readLink('?shape=cylinder&tube=20').way).toBeNull());
 });
