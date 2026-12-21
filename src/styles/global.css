@@ -41,7 +41,7 @@ h2 small { font-weight: 500; text-transform: none; letter-spacing: 0; color: var
 }
 
 .scene { position: relative; height: min(66vh, 40rem); min-height: 20rem; }
-.scene-canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: grab; }
+.scene-canvas { position: absolute; inset: 0; width: 100%; height: 100%; cursor: grab; }
 .scene-reset { position: absolute; right: 0.7rem; top: 0.7rem; }
 .scene-failed { padding: 4rem 2rem; text-align: center; }
 
@@ -83,3 +83,35 @@ button[aria-pressed='true'] { border-color: var(--accent); background: var(--acc
 .steps li button { padding: 0.25rem 0.6rem; border: 1px solid transparent; border-radius: 8px; background: none; font-size: 0.82rem; color: var(--ink-soft); cursor: pointer; }
 .steps li button[aria-current] { border-color: var(--accent); background: var(--accent-soft); color: var(--ink); font-weight: 600; }
 .steps p { margin: 0; min-height: 3em; }
+.steps p b { display: none; }
+
+/* ===== phone and tablet: box and answer first, then the 3D view, the cutting plan and the paper settings ===== */
+@media (max-width: 60rem) {
+  .panel { display: contents; }
+  .card { order: 3; padding: 1rem; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); }
+  .card-box { order: 0; }
+  .stage { order: 1; }
+  .cut { order: 2; }
+  .card > :last-child { margin-bottom: 0; }
+}
+@media (max-width: 40rem) {
+  main { padding-bottom: 1.5rem; }
+  .station { gap: 0.75rem; }
+  .topbar { padding-block: 0.75rem 0.5rem; }
+  .topbar h1 { font-size: 1.3rem; }
+  .topbar p { font-size: 0.7rem; }
+  .fields { align-items: end; margin-bottom: 0.8rem; }
+  .field input { min-height: 2.75rem; }
+  .result { padding: 0.6rem 0.8rem; }
+  .scene { height: 42svh; min-height: 16rem; }
+  .steps, .cut { padding: 0.8rem; }
+  /* only the numbers fit in one row; the step's name moves to its text */
+  .steps ol { flex-wrap: nowrap; }
+  .steps li { flex: 1; }
+  .steps li button { width: 100%; min-height: 2.75rem; padding: 0; border-color: var(--line); font-size: 0.95rem; }
+  .steps li button span { display: none; }
+  .steps p { min-height: 7.5em; font-size: 0.95rem; }
+  .steps p b { display: inline; }
+  .steps-bar input { height: 2.75rem; }
+  .play, .scene-reset, .patterns button { min-height: 2.75rem; }
+}

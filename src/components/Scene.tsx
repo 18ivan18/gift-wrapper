@@ -67,6 +67,8 @@ function createScene(host: HTMLElement): Api {
   const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 2000);
   const controls = new OrbitControls(camera, renderer.domElement);
   controls.enablePan = false;
+  // On a phone, swiping up or down scrolls the page; sideways turns the box and a pinch zooms.
+  renderer.domElement.style.touchAction = 'pan-y';
   controls.minZoom = 0.6;
   controls.maxZoom = 6;
 

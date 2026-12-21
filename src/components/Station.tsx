@@ -63,20 +63,23 @@ export default function Station() {
       </section>
 
       <aside className="panel">
-        <h2>Your box <small>cm</small></h2>
-        <div className="fields">{(['x', 'y', 'z'] as const).map(input)}</div>
-        <h2>Your paper <small>cm</small></h2>
-        <div className="fields">{(['rollWidth', 'seam', 'endOverlap'] as const).map(input)}</div>
-        <div className="patterns" role="group" aria-label="Pattern">
-          {PATTERNS.map((p) => <button key={p.id} type="button" aria-pressed={p === pattern} onClick={() => setPattern(p)}>{p.name}</button>)}
-        </div>
-
-        <div className="result" aria-live="polite">
-          <span>Cut a sheet of</span>
-          <strong>{cmUp(sheet.around)} × {cmUp(sheet.along)} cm</strong>
-          <span>{cmUp(sheet.cut)} cm of roll · {Math.ceil(sheet.area)} cm² of paper for a {Math.ceil(boxArea(dims))} cm² box</span>
+        <div className="card card-box">
+          <h2>Your box <small>cm</small></h2>
+          <div className="fields">{(['x', 'y', 'z'] as const).map(input)}</div>
+          <div className="result" aria-live="polite">
+            <span>Cut a sheet of</span>
+            <strong>{cmUp(sheet.around)} × {cmUp(sheet.along)} cm</strong>
+            <span>{cmUp(sheet.cut)} cm of roll · {Math.ceil(sheet.area)} cm² of paper for a {Math.ceil(boxArea(dims))} cm² box</span>
         </div>
         {!sheet.fits && <p className="warn">This roll is too narrow. You need one at least {cmUp(acrossSize(sheet))} cm wide, or several sheets taped together.</p>}
+        </div>
+
+        <div className="card card-paper">
+          <h2>Your paper <small>cm</small></h2>
+          <div className="fields">{(['rollWidth', 'seam', 'endOverlap'] as const).map(input)}</div>
+          <div className="patterns" role="group" aria-label="Pattern">
+            {PATTERNS.map((p) => <button key={p.id} type="button" aria-pressed={p === pattern} onClick={() => setPattern(p)}>{p.name}</button>)}
+        </div>
 
         {options.length > 1 && (
           <>
@@ -91,6 +94,7 @@ export default function Station() {
             </div>
           </>
         )}
+        </div>
       </aside>
 
       <section className="cut">

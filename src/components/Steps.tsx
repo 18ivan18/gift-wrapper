@@ -52,11 +52,13 @@ export default function Steps({ steps, progress, onProgress }: Props) {
       <ol>
         {steps.map((s, i) => (
           <li key={s.title}>
-            <button type="button" aria-current={i === current ? 'step' : undefined} onClick={() => animate(progress, i)}>{i + 1}. {s.title}</button>
+            <button type="button" aria-current={i === current ? 'step' : undefined} aria-label={`${i + 1}. ${s.title}`} onClick={() => animate(progress, i)}>
+              {i + 1}<span>. {s.title}</span>
+            </button>
           </li>
         ))}
       </ol>
-      <p>{steps[current].text}</p>
+      <p><b>{steps[current].title}.</b> {steps[current].text}</p>
     </div>
   );
 }

@@ -5,6 +5,9 @@ import react from '@astrojs/react';
 const building = process.argv.includes('build');
 
 export default defineConfig({
+  // GitHub Pages serves the project from a folder; dev uses the same path.
+  site: 'https://18ivan18.github.io',
+  base: '/gift-wrapper',
   integrations: [react()],
   vite: { cacheDir: building ? 'node_modules/.vite-build' : 'node_modules/.vite' },
 });
