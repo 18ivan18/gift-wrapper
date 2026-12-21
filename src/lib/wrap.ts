@@ -1,6 +1,6 @@
 // One view of a wrapped gift for the scene, the cutting plan and the steps, whatever its shape.
 import { foldLines, pieces, place, type P2, type P3 } from './fold';
-import { apothem, cornerRadius, pose, ROLL_STEP, rollPieces, rollPlace, sideWidth, type Pose } from './roll';
+import { apothem, cornerRadius, pose, ROLL_STEP, rollPieces, rollPlace, type Pose } from './roll';
 import type { BoxSheet, CylinderSheet, Sheet } from './sheet';
 import { boxSteps, cylinderSteps, type Step } from './steps';
 
@@ -53,7 +53,9 @@ function wrapCylinder(o: CylinderSheet): Wrap {
   const half = o.length / 2;
   const parts = rollPieces(o).map((piece): Part => ({ corners: piece.corners, lines: piece.lines, covered: { lines: piece.inner, from: ROLL_STEP.roll }, at: (p, progress) => rollPlace(o, piece, p, progress) }));
   const folds: P2[][] = [[[-edge, -half], [edge, -half]], [[-edge, half], [edge, half]]];
-  for (let s = -edge + sideWidth(o); s < edge - 1e-6; s += sideWidth(o))
+  // The pleats to fold, which on thin tubes are fewer than those the 3D view needs.
+  const pleat = (Math.PI * o.diameter) / o.pleats;
+  for (let s = -edge + pleat; s < edge - 1e-6; s += pleat)
     for (const end of [-1, 1]) folds.push([[s, end * half], [s, end * (half + o.flap)]]);
   return {
     parts,

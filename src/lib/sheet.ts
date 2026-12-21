@@ -38,6 +38,10 @@ export interface BoxSheet extends Cut {
 export interface CylinderSheet extends Cut {
   shape: 'cylinder';
   diameter: number;
+  /** Pleats to fold around each end. */
+  pleats: number;
+  /** Flat sides of the tube the paper is modelled as. Each has a pleat, so on thin tubes these are more than `pleats`. */
+  sides: number;
 }
 
 export type Sheet = BoxSheet | CylinderSheet;
@@ -67,16 +71,29 @@ function sheetFor(length: number, e1: number, e2: number, s: Settings): BoxSheet
   return { shape: 'box', length, width, height, seam, flap, ...layOut(2 * (width + height) + seam, length + 2 * flap, s.rollWidth) };
 }
 
-/** Pleats around each end of a cylinder. The paper is modelled as a tube with this many flat sides. */
-export const PLEATS = 24;
+/** About as wide as a pleat is comfortable to fold, in cm. */
+const PLEAT = 1.3;
+/** Fewer do not close an end neatly; more only make a huge one tedious, and the 3D view slow. */
+const FEWEST_PLEATS = 6;
+const MOST_PLEATS = 96;
+/** With fewer flat sides than this a tube does not look round, and its paper stretches visibly while the pleats go down. */
+const FEWEST_SIDES = 24;
+
+/** Always even, so that every flat side of the tube has another one opposite. */
+export function pleatCount(diameter: number): number {
+  const count = 2 * Math.round((Math.PI * diameter) / PLEAT / 2);
+  return Math.min(MOST_PLEATS, Math.max(FEWEST_PLEATS, count));
+}
 
 /** The flap reaches the middle of the round end and `endOverlap` past it, but never beyond the far edge. */
 export function cylinderSheet(diameter: number, length: number, s: Settings): CylinderSheet {
   const around = Math.PI * diameter;
   const seam = Math.min(s.seam, around / 2);
-  const acrossEnd = around / PLEATS / Math.tan(Math.PI / PLEATS); // between two opposite flat sides
+  const pleats = pleatCount(diameter);
+  const sides = Math.max(FEWEST_SIDES, pleats);
+  const acrossEnd = around / sides / Math.tan(Math.PI / sides); // between two opposite flat sides
   const flap = Math.min(diameter / 2 + s.endOverlap, acrossEnd);
-  return { shape: 'cylinder', length, diameter, seam, flap, ...layOut(around + seam, length + 2 * flap, s.rollWidth) };
+  return { shape: 'cylinder', length, diameter, pleats, sides, seam, flap, ...layOut(around + seam, length + 2 * flap, s.rollWidth) };
 }
 
 export const acrossSize = (o: Sheet): number => (o.across === 'around' ? o.around : o.along);

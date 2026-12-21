@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import type { P2 } from '../lib/fold';
 import { tile, type Pattern } from '../lib/patterns';
-import { PLEATS, type Sheet } from '../lib/sheet';
+import type { Sheet } from '../lib/sheet';
 import type { Part, Wrap } from '../lib/wrap';
 
 const INK = 0x1d2840;
@@ -61,10 +61,11 @@ function createScene(host: HTMLElement): Api {
   const creases = new THREE.BufferGeometry();
   const unitBox = new THREE.BoxGeometry(1, 1, 1);
   // Lying along z on one of its flat sides, 1 across the corners.
-  const unitCylinder = new THREE.CylinderGeometry(0.5, 0.5, 1, PLEATS).rotateX(Math.PI / 2).rotateZ(Math.PI / PLEATS);
+  const unitCylinder = (sides: number) => new THREE.CylinderGeometry(0.5, 0.5, 1, sides).rotateX(Math.PI / 2).rotateZ(Math.PI / sides);
   const solid = (g: THREE.BufferGeometry) =>
     new THREE.Group().add(new THREE.Mesh(g, card), new THREE.LineSegments(new THREE.EdgesGeometry(g, 30), line));
-  const gifts = { box: solid(unitBox), cylinder: solid(unitCylinder) };
+  const gifts = { box: solid(unitBox), cylinder: new THREE.Group() };
+  let giftSides = 0;
   const gift = new THREE.Group().add(gifts.box, gifts.cylinder);
 
   const disc = new THREE.CircleGeometry(1, 48);
@@ -166,6 +167,12 @@ function createScene(host: HTMLElement): Api {
       wrap = w;
       gifts.box.visible = o.shape === 'box';
       gifts.cylinder.visible = o.shape === 'cylinder';
+      if (o.shape === 'cylinder' && o.sides !== giftSides) {
+        giftSides = o.sides;
+        for (const old of gifts.cylinder.children) (old as THREE.Mesh).geometry.dispose();
+        const body = unitCylinder(o.sides);
+        gifts.cylinder.clear().add(new THREE.Mesh(body, card), new THREE.LineSegments(new THREE.EdgesGeometry(body, 30), line));
+      }
       root.scale.setScalar(SIZE / Math.hypot(o.around, o.along));
       faces = [];
       edges = [];
