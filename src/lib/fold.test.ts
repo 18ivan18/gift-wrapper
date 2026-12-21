@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { LAST_STEP, pieces, place, STEP, type P2, type P3 } from './fold';
-import { sheetOptions, type Dims, type Sheet } from './sheet';
+import { sheetOptions, type Dims, type BoxSheet } from './sheet';
 
 const SETTINGS = { rollWidth: 70, seam: 2, endOverlap: 2 };
 const BOXES: Dims[] = [[30, 20, 10], [10, 10, 10], [30, 20, 19], [40, 30, 1], [60, 5, 5]];
@@ -9,7 +9,7 @@ const SHEETS = BOXES.flatMap((d) => sheetOptions(d, SETTINGS).map((o) => [`${d.j
 const distance = (a: number[], b: number[]) => Math.hypot(...a.map((v, i) => v - b[i]));
 const shoelace = (c: P2[]) => c.reduce((sum, [x, y], i) => sum + x * c[(i + 1) % c.length][1] - y * c[(i + 1) % c.length][0], 0) / 2;
 
-describe.each(SHEETS)('%s', (_name, o: Sheet) => {
+describe.each(SHEETS)('%s', (_name, o: BoxSheet) => {
   it('the pieces cover the sheet exactly, all wound the same way', () => {
     const areas = pieces(o).map((p) => shoelace(p.corners));
     expect(Math.min(...areas)).toBeGreaterThan(0);

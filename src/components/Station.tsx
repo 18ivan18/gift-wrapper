@@ -1,8 +1,8 @@
 import { useMemo, useState } from 'react';
 import { cm, cmUp } from '../lib/format';
 import { PATTERNS } from '../lib/patterns';
-import { acrossSize, boxArea, sheetOptions, type Dims } from '../lib/sheet';
-import { steps } from '../lib/steps';
+import { acrossSize, boxArea, cylinderArea, cylinderSheet, sheetOptions, type Sheet } from '../lib/sheet';
+import { wrap } from '../lib/wrap';
 import CutPlan from './CutPlan';
 import Scene from './Scene';
 import Steps from './Steps';
@@ -11,6 +11,8 @@ const FIELDS = {
   x: { label: 'x', min: 1, max: 200 },
   y: { label: 'y', min: 1, max: 200 },
   z: { label: 'z', min: 1, max: 200 },
+  diameter: { label: 'Diameter', min: 1, max: 200 },
+  length: { label: 'Height', min: 1, max: 200 },
   rollWidth: { label: 'Roll width', min: 10, max: 300 },
   seam: { label: 'Seam overlap', min: 0, max: 20 },
   endOverlap: { label: 'End overlap', min: 0, max: 20 },
@@ -18,12 +20,19 @@ const FIELDS = {
 type Field = keyof typeof FIELDS;
 type Values = Record<Field, number>;
 
-const START: Values = { x: 30, y: 20, z: 10, rollWidth: 70, seam: 2, endOverlap: 2 };
+const SHAPES = {
+  box: { name: 'Box', fields: ['x', 'y', 'z'] },
+  cylinder: { name: 'Cylinder', fields: ['diameter', 'length'] },
+} as const satisfies Record<Sheet['shape'], { name: string; fields: readonly Field[] }>;
+type Shape = keyof typeof SHAPES;
+
+const START: Values = { x: 30, y: 20, z: 10, diameter: 8, length: 12, rollWidth: 70, seam: 2, endOverlap: 2 };
 
 export default function Station() {
   // What is typed, and the last values that made sense: a half-typed number does not break the scene.
   const [text, setText] = useState(() => Object.fromEntries(Object.entries(START).map(([k, v]) => [k, String(v)])) as Record<Field, string>);
   const [values, setValues] = useState(START);
+  const [shape, setShape] = useState<Shape>('box');
   const [choice, setChoice] = useState(0);
   const [progress, setProgress] = useState(0);
   const [pattern, setPattern] = useState(PATTERNS[0]);
@@ -39,9 +48,20 @@ export default function Station() {
     setChoice(0);
   };
 
-  const dims = useMemo<Dims>(() => [values.x, values.y, values.z], [values]);
-  const options = useMemo(() => sheetOptions(dims, values), [dims, values]);
+  const pick = (next: Shape) => {
+    if (next === shape) return;
+    setShape(next);
+    setChoice(0);
+    setProgress(0);
+  };
+
+  const options = useMemo<Sheet[]>(
+    () => (shape === 'box' ? sheetOptions([values.x, values.y, values.z], values) : [cylinderSheet(values.diameter, values.length, values)]),
+    [shape, values],
+  );
+  const giftArea = shape === 'box' ? boxArea([values.x, values.y, values.z]) : cylinderArea(values.diameter, values.length);
   const sheet = options[choice] ?? options[0];
+  const wrapped = useMemo(() => wrap(sheet), [sheet]);
 
   const input = (field: Field) => {
     const { label, min, max } = FIELDS[field];
@@ -58,18 +78,21 @@ export default function Station() {
   return (
     <div className="station">
       <section className="stage" aria-label="3D view">
-        <Scene sheet={sheet} pattern={pattern} progress={progress} />
-        <Steps steps={steps(sheet)} progress={progress} onProgress={setProgress} />
+        <Scene sheet={sheet} wrap={wrapped} pattern={pattern} progress={progress} />
+        <Steps key={shape} steps={wrapped.steps} progress={progress} onProgress={setProgress} />
       </section>
 
       <aside className="panel">
         <div className="card card-box">
-          <h2>Your box <small>cm</small></h2>
-          <div className="fields">{(['x', 'y', 'z'] as const).map(input)}</div>
+          <h2>Your gift <small>cm</small></h2>
+          <div className="shapes" role="group" aria-label="Shape">
+            {(Object.keys(SHAPES) as Shape[]).map((s) => <button key={s} type="button" aria-pressed={s === shape} onClick={() => pick(s)}>{SHAPES[s].name}</button>)}
+          </div>
+          <div className="fields">{SHAPES[shape].fields.map(input)}</div>
           <div className="result" aria-live="polite">
             <span>Cut a sheet of</span>
             <strong>{cmUp(sheet.around)} × {cmUp(sheet.along)} cm</strong>
-            <span>{cmUp(sheet.cut)} cm of roll · {Math.ceil(sheet.area)} cm² of paper for a {Math.ceil(boxArea(dims))} cm² box</span>
+            <span>{cmUp(sheet.cut)} cm of roll · {Math.ceil(sheet.area)} cm² of paper for a {Math.ceil(giftArea)} cm² {shape}</span>
         </div>
         {!sheet.fits && <p className="warn">This roll is too narrow. You need one at least {cmUp(acrossSize(sheet))} cm wide, or several sheets taped together.</p>}
         </div>
@@ -99,7 +122,7 @@ export default function Station() {
 
       <section className="cut">
         <h2>Cutting plan</h2>
-        <CutPlan sheet={sheet} rollWidth={values.rollWidth} />
+        <CutPlan sheet={sheet} wrap={wrapped} rollWidth={values.rollWidth} />
       </section>
     </div>
   );

@@ -1,14 +1,16 @@
 import { cm, cmUp } from './format';
 import { STEP } from './fold';
-import type { Sheet } from './sheet';
+import { ROLL_STEP } from './roll';
+import { PLEATS } from './sheet';
+import type { BoxSheet, CylinderSheet } from './sheet';
 
 export interface Step {
   title: string;
   text: string;
 }
 
-/** What to do, in the order of STEP. */
-export function steps(o: Sheet): Step[] {
+/** What to do with a box, in the order of STEP. */
+export function boxSteps(o: BoxSheet): Step[] {
   const overlap = 2 * o.flap - o.height;
   const list: Record<keyof typeof STEP, Step> = {
     cut: { title: 'Cut', text: `Cut a ${cmUp(o.around)} × ${cmUp(o.along)} cm sheet and lay it print side down.` },
@@ -29,4 +31,23 @@ export function steps(o: Sheet): Step[] {
     },
   };
   return (Object.keys(STEP) as (keyof typeof STEP)[]).map((k) => list[k]);
+}
+
+/** What to do with a cylinder, in the order of ROLL_STEP. */
+export function cylinderSteps(o: CylinderSheet): Step[] {
+  const list: Record<keyof typeof ROLL_STEP, Step> = {
+    cut: { title: 'Cut', text: `Cut a ${cmUp(o.around)} × ${cmUp(o.along)} cm sheet and lay it print side down.` },
+    place: {
+      title: 'Place',
+      text: `Lay the cylinder on its side along one ${cmUp(o.along)} cm edge, with ${cmUp(o.flap)} cm of paper sticking out past each end. Tape that edge to it.`,
+    },
+    roll: { title: 'Roll', text: 'Roll it up to the other edge, keeping the paper tight and the ends level.' },
+    seam: { title: 'Seam', text: `${o.seam > 0 ? `The edges should overlap by ${cmUp(o.seam)} cm.` : 'The edges should just meet.'} Turn the seam up and tape it along its whole length.` },
+    pleat: {
+      title: 'Pleat',
+      text: `At each end, start at the inner edge of the paper and press it towards the middle in small pleats, each over the last: about ${PLEATS}, one every ${cm((Math.PI * o.diameter) / PLEATS)} cm. Go around in the same direction and tape the last one.`,
+    },
+    sticker: { title: 'Sticker', text: 'Cover the middle of each end with a round sticker or a circle of the same paper.' },
+  };
+  return (Object.keys(ROLL_STEP) as (keyof typeof ROLL_STEP)[]).map((k) => list[k]);
 }

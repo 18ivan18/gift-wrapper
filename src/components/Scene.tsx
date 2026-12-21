@@ -1,25 +1,27 @@
-// The 3D view: the box and its paper, folded to `progress`. The paper is one mesh whose points are
-// recomputed from lib/fold whenever something changes.
+// The 3D view: the gift and its paper, folded to `progress`. The paper is one mesh whose points are
+// recomputed from lib/wrap whenever something changes.
 import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import { pieces, place, type P2, type Piece } from '../lib/fold';
+import type { P2 } from '../lib/fold';
 import { tile, type Pattern } from '../lib/patterns';
-import type { Sheet } from '../lib/sheet';
+import { PLEATS, type Sheet } from '../lib/sheet';
+import type { Part, Wrap } from '../lib/wrap';
 
 const INK = 0x1d2840;
-/** The sheet's diagonal is always drawn this long, so any box fills the view. */
+/** The sheet's diagonal is always drawn this long, so any gift fills the view. */
 const SIZE = 100;
 const HOME = new THREE.Vector3(120, 130, 170);
 
 interface Props {
   sheet: Sheet;
+  wrap: Wrap;
   pattern: Pattern;
   progress: number;
 }
 
 interface Api {
-  setSheet: (o: Sheet) => void;
+  setSheet: (o: Sheet, w: Wrap) => void;
   setPattern: (p: Pattern) => void;
   setProgress: (p: number) => void;
   reset: () => void;
@@ -58,11 +60,24 @@ function createScene(host: HTMLElement): Api {
   const paper = new THREE.BufferGeometry();
   const creases = new THREE.BufferGeometry();
   const unitBox = new THREE.BoxGeometry(1, 1, 1);
-  const box = new THREE.Group();
-  box.add(new THREE.Mesh(unitBox, card), new THREE.LineSegments(new THREE.EdgesGeometry(unitBox), line));
+  // Lying along z on one of its flat sides, 1 across the corners.
+  const unitCylinder = new THREE.CylinderGeometry(0.5, 0.5, 1, PLEATS).rotateX(Math.PI / 2).rotateZ(Math.PI / PLEATS);
+  const solid = (g: THREE.BufferGeometry) =>
+    new THREE.Group().add(new THREE.Mesh(g, card), new THREE.LineSegments(new THREE.EdgesGeometry(g, 30), line));
+  const gifts = { box: solid(unitBox), cylinder: solid(unitCylinder) };
+  const gift = new THREE.Group().add(gifts.box, gifts.cylinder);
+
+  const disc = new THREE.CircleGeometry(1, 48);
+  const rim = new THREE.BufferGeometry().setFromPoints(new THREE.EllipseCurve(0, 0, 1, 1).getPoints(48));
+  const label = new THREE.MeshToonMaterial({ color: 0xf2c14e, ...pushed });
+  const stickers = [1, -1].map((end) => {
+    const sticker = new THREE.Group().add(new THREE.Mesh(disc, label), new THREE.Line(rim, line));
+    if (end < 0) sticker.rotation.y = Math.PI;
+    return sticker;
+  });
   const meshes = [new THREE.Mesh(paper, print), new THREE.Mesh(paper, inside), new THREE.LineSegments(creases, line)];
   for (const m of meshes) m.frustumCulled = false; // the points move, the bounds would go stale
-  root.add(box, ...meshes);
+  root.add(gift, ...stickers, ...meshes);
 
   const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 2000);
   const controls = new OrbitControls(camera, renderer.domElement);
@@ -73,9 +88,12 @@ function createScene(host: HTMLElement): Api {
   controls.maxZoom = 6;
 
   let sheet: Sheet | null = null;
+  let wrap: Wrap | null = null;
   let progress = 0;
-  let faces: { piece: Piece; at: P2 }[] = [];
-  let edges: { piece: Piece; at: P2 }[] = [];
+  let faces: { part: Part; at: P2 }[] = [];
+  let edges: { part: Part; at: P2 }[] = [];
+  /** Where the lines that get covered start in `edges`, kept last, and when that is. */
+  let covered = { start: 0, from: Infinity };
   let frame = 0;
   const render = () => {
     frame ||= requestAnimationFrame(() => {
@@ -85,15 +103,15 @@ function createScene(host: HTMLElement): Api {
   };
   controls.addEventListener('change', render);
 
-  /** Wide enough for the flat sheet at first, then closing in on the box. */
+  /** Wide enough for the flat sheet at first, then closing in on the gift. */
   const fit = () => {
-    if (!sheet) return;
+    if (!wrap) return;
     const { clientWidth: w, clientHeight: h } = host;
     if (!w || !h) return;
     renderer.setSize(w, h, false);
-    const boxDiag = Math.hypot(sheet.length, sheet.width, sheet.height) * root.scale.x;
+    const giftDiag = Math.hypot(...wrap.size) * root.scale.x;
     const flat = 1 - THREE.MathUtils.smoothstep(progress, 1, 4);
-    const need = THREE.MathUtils.lerp(boxDiag * 1.35, SIZE * 1.12, flat);
+    const need = THREE.MathUtils.lerp(giftDiag * 1.35, SIZE * 1.12, flat);
     const aspect = w / h;
     const viewH = Math.max(need, need / aspect);
     camera.top = viewH / 2;
@@ -105,25 +123,35 @@ function createScene(host: HTMLElement): Api {
   };
 
   const refold = () => {
-    if (!sheet) return;
-    const o = sheet;
+    if (!sheet || !wrap) return;
     for (const [geometry, points] of [[paper, faces], [creases, edges]] as const) {
       const pos = geometry.getAttribute('position') as THREE.BufferAttribute;
-      points.forEach(({ piece, at }, i) => pos.setXYZ(i, ...place(o, piece, at, progress)));
+      points.forEach(({ part, at }, i) => pos.setXYZ(i, ...part.at(at, progress)));
       pos.needsUpdate = true;
     }
+    creases.setDrawRange(0, progress >= covered.from ? covered.start : Infinity);
     paper.computeVertexNormals();
     // Slightly smaller than the paper around it, and hovering until it is put down.
-    const gap = Math.max(o.length, o.width) * 0.004;
-    box.scale.set(o.width - gap, Math.max(o.height - gap, o.height * 0.9), o.length - gap);
-    const lift = (1 - THREE.MathUtils.smoothstep(progress, 0, 1)) * (o.height * 0.5 + 0.12 * Math.hypot(o.around, o.along));
-    box.position.y = o.height / 2 + lift;
+    const [width, height, length] = wrap.size;
+    const { x, y, turn } = wrap.pose(progress);
+    const gap = Math.max(length, width) * 0.004;
+    gift.scale.set(width - gap, sheet.shape === 'cylinder' ? width - gap : Math.max(height - gap, height * 0.9), length - gap);
+    const lift = (1 - THREE.MathUtils.smoothstep(progress, 0, 1)) * (height * 0.5 + 0.12 * Math.hypot(sheet.around, sheet.along));
+    gift.position.set(x, y + lift, 0);
+    gift.rotation.z = -turn;
+    const shown = wrap.sticker?.shown(progress) ?? 0;
+    stickers.forEach((sticker, i) => {
+      sticker.visible = shown > 0;
+      // Comes in from outside and lands on the pleats.
+      sticker.position.set(x, y, (i ? -1 : 1) * (length / 2 + gap * 4 + (1 - shown) * length * 0.4));
+      sticker.scale.setScalar((wrap?.sticker?.radius ?? 1) * Math.min(1, shown * 4) || 1);
+    });
     fit();
   };
 
   const reset = () => {
     camera.zoom = 1;
-    controls.target.set(0, sheet ? (sheet.height / 2) * root.scale.x : 0, 0);
+    controls.target.set(0, wrap ? (wrap.size[1] / 2) * root.scale.x : 0, 0);
     camera.position.copy(HOME).add(controls.target);
     controls.update();
     fit();
@@ -133,16 +161,21 @@ function createScene(host: HTMLElement): Api {
   observer.observe(host);
 
   return {
-    setSheet(o) {
+    setSheet(o, w) {
       sheet = o;
+      wrap = w;
+      gifts.box.visible = o.shape === 'box';
+      gifts.cylinder.visible = o.shape === 'cylinder';
       root.scale.setScalar(SIZE / Math.hypot(o.around, o.along));
       faces = [];
       edges = [];
-      for (const piece of pieces(o)) {
-        const c = piece.corners;
-        for (let i = 1; i + 1 < c.length; i++) for (const at of [c[0], c[i], c[i + 1]]) faces.push({ piece, at });
-        c.forEach((at, i) => edges.push({ piece, at }, { piece, at: c[(i + 1) % c.length] }));
+      for (const part of w.parts) {
+        const c = part.corners;
+        for (let i = 1; i + 1 < c.length; i++) for (const at of [c[0], c[i], c[i + 1]]) faces.push({ part, at });
+        for (const at of part.lines.flat()) edges.push({ part, at });
       }
+      covered = { start: edges.length, from: w.parts.find((p) => p.covered)?.covered?.from ?? Infinity };
+      for (const part of w.parts) for (const at of part.covered?.lines.flat() ?? []) edges.push({ part, at });
       paper.setAttribute('position', new THREE.BufferAttribute(new Float32Array(faces.length * 3), 3));
       paper.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(faces.flatMap((f) => f.at)), 2));
       paper.deleteAttribute('normal');
@@ -177,7 +210,7 @@ function createScene(host: HTMLElement): Api {
   };
 }
 
-export default function Scene({ sheet, pattern, progress }: Props) {
+export default function Scene({ sheet, wrap, pattern, progress }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const api = useRef<Api | null>(null);
   const [failed, setFailed] = useState(false);
@@ -194,7 +227,7 @@ export default function Scene({ sheet, pattern, progress }: Props) {
       api.current = null;
     };
   }, []);
-  useEffect(() => api.current?.setSheet(sheet), [sheet]);
+  useEffect(() => api.current?.setSheet(sheet, wrap), [sheet, wrap]);
   useEffect(() => api.current?.setPattern(pattern), [pattern]);
   useEffect(() => api.current?.setProgress(progress), [progress]);
 

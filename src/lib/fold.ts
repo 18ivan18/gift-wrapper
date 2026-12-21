@@ -1,7 +1,7 @@
-// The sheet as flat pieces between its fold lines, and where each point of a piece is in 3D.
+// Folding paper around a box: the sheet as flat pieces between its fold lines, and where each point of a piece is in 3D.
 // Sheet coordinates: s runs around the box, t along it, both from the middle of the sheet.
 // World: x across the box, y up, z along it; the box stands on y = 0, centred. All in cm.
-import type { Sheet } from './sheet';
+import type { BoxSheet } from './sheet';
 
 export type P2 = [number, number];
 export type P3 = [number, number, number];
@@ -34,7 +34,7 @@ export const STEP = { cut: 0, centre: 1, firstSide: 2, secondSide: 3, tuck: 4, t
 export const LAST_STEP = STEP.bottomFlap;
 
 /** Fold lines around the box: edge, top fold, bottom fold, bottom fold, top fold, edge. */
-export function foldLines(o: Sheet): number[] {
+export function foldLines(o: BoxSheet): number[] {
   const wall = o.width / 2;
   const top = wall + o.height;
   return [-o.around / 2, -top, -wall, wall, top, o.around / 2];
@@ -59,7 +59,7 @@ function clip(corners: P2[], f: (p: P2) => number): P2[] {
 const areaOf = (c: P2[]): number => c.reduce((sum, [x, y], i) => sum + x * c[(i + 1) % c.length][1] - y * c[(i + 1) % c.length][0], 0) / 2;
 
 /** The box corners at the two ends of a column's flap. Walls have none: they tuck in whole. */
-function gussets(o: Sheet, column: Column): Gusset[] {
+function gussets(o: BoxSheet, column: Column): Gusset[] {
   const x = o.width / 2;
   const top = x + o.height;
   if (column === 'floor') return [{ s: x, toMiddle: -1, wall: 'wallRight', far: false }, { s: -x, toMiddle: 1, wall: 'wallLeft', far: false }];
@@ -68,7 +68,7 @@ function gussets(o: Sheet, column: Column): Gusset[] {
   return [];
 }
 
-export function pieces(o: Sheet): Piece[] {
+export function pieces(o: BoxSheet): Piece[] {
   const s = foldLines(o);
   const t = [-o.along / 2, -o.length / 2, o.length / 2, o.along / 2];
   const out: Piece[] = [];
@@ -104,7 +104,7 @@ interface Frame {
   inward: P2;
 }
 
-function frame(o: Sheet, column: Column, progress: number): Frame {
+function frame(o: BoxSheet, column: Column, progress: number): Frame {
   if (column === 'floor') return { hinge: [0, 0], s0: 0, dir: [1, 0], inward: [0, 1] };
   const left = column === 'wallLeft' || column === 'lidLeft';
   const start = left ? STEP.centre : STEP.firstSide;
@@ -125,7 +125,7 @@ function frame(o: Sheet, column: Column, progress: number): Frame {
 }
 
 /** Space between layers of paper, so they do not flicker through each other. */
-export const layerGap = (o: Sheet): number => Math.max(o.length, o.width) * 0.0012;
+export const layerGap = (o: BoxSheet): number => Math.max(o.length, o.width) * 0.0012;
 
 /** Order of the layers on the end face, from the box outwards: [flap, its triangles]. */
 const END_LAYER: Record<Column, [number, number]> = {
@@ -134,7 +134,7 @@ const END_LAYER: Record<Column, [number, number]> = {
 
 const add = (a: P3, b: P3, k = 1): P3 => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k];
 
-export function place(o: Sheet, piece: Piece, [s, t]: P2, progress: number, gap = layerGap(o)): P3 {
+export function place(o: BoxSheet, piece: Piece, [s, t]: P2, progress: number, gap = layerGap(o)): P3 {
   const { column, end, gusset } = piece;
   const f = frame(o, column, progress);
   const inward: P3 = [...f.inward, 0];

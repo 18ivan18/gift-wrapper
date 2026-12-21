@@ -1,20 +1,10 @@
 // The sheet drawn flat on the roll, to scale: where to cut, where the box goes, where the folds land.
-import { foldLines, pieces, type P2 } from '../lib/fold';
+import type { P2 } from '../lib/fold';
 import { acrossSize, type Sheet } from '../lib/sheet';
-import { cm } from '../lib/format';
+import { cm, cmUp } from '../lib/format';
+import type { Wrap } from '../lib/wrap';
 
-/** Every edge between two pieces once: drawn twice, the dashes would fill each other's gaps. */
-function folds(o: Sheet): P2[][] {
-  const unique = new Map<string, P2[]>();
-  for (const { corners } of pieces(o))
-    corners.forEach((a, i) => {
-      const ends = [a, corners[(i + 1) % corners.length]].sort((p, q) => p[0] - q[0] || p[1] - q[1]);
-      unique.set(ends.flat().map((v) => v.toFixed(4)).join(), ends);
-    });
-  return [...unique.values()];
-}
-
-export default function CutPlan({ sheet: o, rollWidth }: { sheet: Sheet; rollWidth: number }) {
+export default function CutPlan({ sheet: o, wrap, rollWidth }: { sheet: Sheet; wrap: Wrap; rollWidth: number }) {
   const across = acrossSize(o);
   const high = Math.max(rollWidth, across);
   const wide = o.cut * 1.18; // a bit of the roll beyond the cut
@@ -23,24 +13,23 @@ export default function CutPlan({ sheet: o, rollWidth }: { sheet: Sheet; rollWid
   // Sheet (s, t) to the drawing: the roll runs left to right, its width goes down.
   const at = ([s, t]: P2): P2 => (o.across === 'around' ? [t + o.along / 2, s + o.around / 2] : [s + o.around / 2, t + o.along / 2]);
   const path = (points: P2[]) => points.map((p) => at(p).join(',')).join(' ');
-  const [, , left, right] = foldLines(o);
-  const half = o.length / 2;
-  const [bx, by] = at([0, 0]);
+  const { from, to, label } = wrap.spot;
+  const [bx, by] = at([(from[0] + to[0]) / 2, (from[1] + to[1]) / 2]);
 
   return (
     <svg className="plan" viewBox={`${-pad} ${-pad} ${wide + pad * 1.5} ${high + pad * 1.5}`} role="img"
-      aria-label={`Cutting plan: a sheet of ${cm(o.around)} by ${cm(o.along)} cm, using ${cm(o.cut)} cm of the roll`} fontSize={3 * u}>
+      aria-label={`Cutting plan: a sheet of ${cmUp(o.around)} by ${cmUp(o.along)} cm, using ${cmUp(o.cut)} cm of the roll`} fontSize={3 * u}>
       <rect className="plan-roll" width={wide} height={rollWidth} />
       <rect className="plan-sheet" width={o.cut} height={across} />
-      {folds(o).map((ends, i) => <polyline key={i} className="plan-fold" points={path(ends)} />)}
-      <polygon className="plan-box" points={path([[left, -half], [right, -half], [right, half], [left, half]])} />
-      <text x={bx} y={by} textAnchor="middle" dominantBaseline="middle">box here</text>
+      {wrap.folds.map((ends, i) => <polyline key={i} className="plan-fold" points={path(ends)} />)}
+      <polygon className="plan-box" points={path([from, [to[0], from[1]], to, [from[0], to[1]]])} />
+      <text x={bx} y={by} textAnchor="middle" dominantBaseline="middle">{label}</text>
       <line className="plan-cut" x1={o.cut} x2={o.cut} y1={-3 * u} y2={high} />
-      <text x={o.cut / 2} y={-3 * u} textAnchor="middle">{cm(o.cut)} cm of roll</text>
-      <text textAnchor="middle" transform={`translate(${-3 * u} ${across / 2}) rotate(-90)`}>{cm(across)} cm</text>
+      <text x={o.cut / 2} y={-3 * u} textAnchor="middle">{cmUp(o.cut)} cm of roll</text>
+      <text textAnchor="middle" transform={`translate(${-3 * u} ${across / 2}) rotate(-90)`}>{cmUp(across)} cm</text>
       {o.fits && rollWidth - across > 4 * u && (
         <text className="plan-note" x={o.cut / 2} y={(rollWidth + across) / 2} textAnchor="middle" dominantBaseline="middle">
-          trim {cm(rollWidth - across)} cm
+          trim {cm(rollWidth - Number(cmUp(across)))} cm
         </text>
       )}
     </svg>
