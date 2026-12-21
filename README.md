@@ -6,6 +6,8 @@ Type in the size of a box or a cylinder and get the sheet of wrapping paper it n
 
 ![A box being wrapped in striped paper, with its measurements and the sheet to cut](docs/screenshot.png)
 
+The address bar always holds a link to the gift you typed in, for example `?shape=cylinder&diameter=5&height=60&pattern=dots`. **Copy link** copies it.
+
 ## Run it
 
     npm install
@@ -33,4 +35,6 @@ The 3D view folds the cylinder as a tube with one flat side per pleat, so the pa
 - `src/lib/sheet.ts`: the paper calculator
 - `src/lib/fold.ts` (box) and `src/lib/roll.ts` (cylinder): the fold lines, and where the paper is at every moment
 - `src/lib/wrap.ts`: what the views need to know about either shape
+- `src/lib/form.ts`: the sizes to ask for, their limits and starting values
+- `src/lib/link.ts`: reading and writing the shareable link
 - `src/components/`: the 3D scene, cutting plan and step slider

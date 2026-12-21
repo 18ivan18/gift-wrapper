@@ -45,7 +45,7 @@ h2 small { font-weight: 500; text-transform: none; letter-spacing: 0; color: var
 .scene-reset { position: absolute; right: 0.7rem; top: 0.7rem; }
 .scene-failed { padding: 4rem 2rem; text-align: center; }
 
-.scene-reset, .shapes button, .patterns button, .options button {
+.scene-reset, .shapes button, .patterns button, .options button, .share button {
   padding: 0.35rem 0.7rem; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); cursor: pointer; font-size: 0.82rem;
 }
 button:hover { border-color: var(--ink-soft); }
@@ -62,6 +62,8 @@ button[aria-pressed='true'] { border-color: var(--accent); background: var(--acc
 
 .result { display: flex; flex-direction: column; margin-bottom: 1.1rem; padding: 0.8rem 0.9rem; border-radius: 10px; background: var(--surface); border: 1px solid var(--line); font-size: 0.85rem; color: var(--ink-soft); }
 .result strong { font-size: 1.7rem; line-height: 1.25; color: var(--ink); font-variant-numeric: tabular-nums; }
+.share { display: grid; gap: 0.6rem; margin-bottom: 1.1rem; }
+.share .field span { display: block; margin-bottom: 0.35rem; }
 .options { display: grid; gap: 0.4rem; }
 .options button { display: flex; flex-direction: column; text-align: left; }
 .options span { color: var(--ink-soft); }
@@ -114,5 +116,5 @@ button[aria-pressed='true'] { border-color: var(--accent); background: var(--acc
   .steps p { min-height: 7.5em; font-size: 0.95rem; }
   .steps p b { display: inline; }
   .steps-bar input { height: 2.75rem; }
-  .play, .scene-reset, .shapes button, .patterns button { min-height: 2.75rem; }
+  .play, .scene-reset, .shapes button, .patterns button, .share button { min-height: 2.75rem; }
 }

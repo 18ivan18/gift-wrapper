@@ -1,0 +1,46 @@
+import { describe, expect, it } from 'vitest';
+import { FIELDS, START } from './form';
+import { readLink, writeLink, type Setup } from './link';
+
+const DEFAULT: Setup = { shape: 'box', values: START, pattern: 'stripes', tube: null };
+
+describe('writeLink', () => {
+  it('is empty at the start', () => expect(writeLink(DEFAULT)).toBe(''));
+  it('is short and readable', () => {
+    expect(writeLink({ ...DEFAULT, shape: 'cylinder', values: { ...START, diameter: 5, length: 60.5, seam: 0 }, pattern: 'dots' })).toBe(
+      '?shape=cylinder&diameter=5&height=60.5&seam=0&pattern=dots',
+    );
+    expect(writeLink({ ...DEFAULT, values: { ...START, x: 40 }, tube: 20 })).toBe('?x=40&tube=20');
+  });
+  it('leaves out the sizes of other shapes', () => expect(writeLink({ ...DEFAULT, values: { ...START, diameter: 5 } })).toBe(''));
+  it('has a different name for everything', () => {
+    const names = [...Object.values(FIELDS).map((f) => f.param), 'shape', 'pattern', 'tube'];
+    expect(new Set(names).size).toBe(names.length);
+  });
+});
+
+describe('readLink', () => {
+  it('gives back what was written', () => {
+    const setups: Setup[] = [
+      DEFAULT,
+      { shape: 'box', values: { ...START, x: 33.3, y: 1, z: 200, rollWidth: 300, seam: 0, endOverlap: 20 }, pattern: 'kraft', tube: 33.3 },
+      { shape: 'cylinder', values: { ...START, diameter: 0.1 + 0.9, length: 7.25, rollWidth: 50 }, pattern: 'checks', tube: null },
+    ];
+    for (const setup of setups) expect(readLink(writeLink(setup))).toEqual(setup);
+  });
+
+  it.each([
+    ['nothing', ''],
+    ['unknown names', '?shape=pyramid&pattern=__proto__&colour=red'],
+    ['an inherited name', '?shape=constructor'],
+    ['no numbers', '?x=abc&y=&z=NaN&roll=%20&seam=Infinity'],
+    ['out of range', '?x=0&y=-5&z=201&roll=9&seam=20.1&end=1e9'],
+    ['broken encoding', '?x=%E0%A4%A&%%%=1&&=='],
+    ['a tube along no side', '?tube=17'],
+  ])('falls back on %s', (_name, query) => expect(readLink(query)).toEqual(DEFAULT));
+
+  it('keeps what is right next to what is wrong', () => {
+    expect(readLink('?x=0&y=25&pattern=dots&shape=')).toEqual({ ...DEFAULT, values: { ...START, y: 25 }, pattern: 'dots' });
+  });
+  it('ignores the way to wrap a box for a cylinder', () => expect(readLink('?shape=cylinder&tube=20').tube).toBeNull());
+});
