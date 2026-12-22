@@ -1,68 +1,114 @@
-import { useEffect, useMemo, useState } from 'react';
-import { FIELDS, isValid, PAPER_FIELDS, perField, SHAPES, type Field, type Shape } from '../lib/form';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { FIELDS, isValid, PAPER_FIELDS, perField, SHAPES, START, type Field, type Shape } from '../lib/form';
 import { cmUp } from '../lib/format';
-import { readLink, writeLink } from '../lib/link';
+import { choiceOf, countOf, layOutAll, MAX_GIFTS, nameOf, ribbonsToBuy, type Gift } from '../lib/gifts';
+import { readList, writeList } from '../lib/link';
 import { PATTERNS } from '../lib/patterns';
 import { RIBBON_COLORS, RIBBON_NAMES, ribbonLength, ribbonStyles, type RibbonStyle } from '../lib/ribbon';
 import { acrossSize } from '../lib/sheet';
-import { TUBE, type Way } from '../lib/ways';
+import { TUBE } from '../lib/ways';
 import { wrap } from '../lib/wrap';
 import CopyLink from './CopyLink';
 import CutPlan from './CutPlan';
+import GiftRows from './GiftRows';
+import RollPlan from './RollPlan';
 import Scene from './Scene';
 import Steps from './Steps';
 
 /** Long enough to skip the numbers in between while typing; browsers also limit how often the address may change. */
 const LINK_DELAY = 400;
 
+const isPaper = (field: Field) => PAPER_FIELDS.some((f) => f === field);
+
 export default function Station() {
-  const [start] = useState(() => readLink(location.search));
-  // What is typed, and the last values that made sense: a half-typed number does not break the scene.
-  const [text, setText] = useState(() => perField((f) => String(start.values[f])));
-  const [values, setValues] = useState(start.values);
-  const [shape, setShape] = useState(start.shape);
-  /** The id of the way to wrap it, if another one than the best was picked. */
-  const [wayId, setWayId] = useState(start.way);
-  /** How far it is folded, and which kind of folding that is: another kind starts from the flat sheet. */
+  const [start] = useState(() => readList(location.search));
+  /** Gifts have an id of their own, as their place on the list changes. */
+  const nextId = useRef(start.gifts.length);
+  const [gifts, setGifts] = useState(() => start.gifts.map((g, id) => ({ ...g, id })));
+  const [picked, setPicked] = useState(start.shown);
+  const [paper, setPaper] = useState(start.paper);
+  const shown = Math.min(picked, gifts.length - 1);
+  const gift = gifts[shown];
+  const { shape } = gift;
+  // What is typed; the gift and the paper keep the last values that made sense, so a half-typed number does not break the scene.
+  const [text, setText] = useState(() => perField((f) => String({ ...gift.sizes, ...paper }[f])));
+  /** How far it is folded, and which gift and kind of folding that is: another one starts from the flat sheet. */
   const [folded, setFolded] = useState({ kind: '', progress: 0 });
   const [pattern, setPattern] = useState(() => PATTERNS.find((p) => p.id === start.pattern)!);
-  const [ribbonPicked, setRibbonPicked] = useState(start.ribbon);
-  const [ribbonColor, setRibbonColor] = useState(() => RIBBON_COLORS.find((c) => c.id === start.ribbonColor)!);
+
+  const total = countOf(gifts);
+  const several = total > 1;
+  const full = total >= MAX_GIFTS;
+
+  const change = (next: (g: Gift) => Partial<Gift>) => setGifts((all) => all.map((g) => (g.id === gift.id ? { ...g, ...next(g) } : g)));
+  const show = (index: number, of: Gift = gifts[index]) => {
+    if (index === shown && of === gift) return;
+    setPicked(index);
+    // The paper is the same, and may be half typed.
+    setText((t) => ({ ...t, ...perField((f) => (isPaper(f) ? t[f] : String({ ...START, ...of.sizes }[f]))) }));
+  };
+  const add = () => {
+    // Often all gifts get the same ribbon.
+    const { ribbon, ribbonColor } = gift;
+    const next = { ...readList('').gifts[0], ribbon, ribbonColor, id: nextId.current++ };
+    setGifts([...gifts, next]);
+    show(gifts.length, next);
+  };
+  const setCount = (index: number, count: number) => {
+    if (count > 0) return setGifts(gifts.map((g, i) => (i === index ? { ...g, count } : g)));
+    const left = gifts.filter((_, i) => i !== index);
+    setGifts(left);
+    // The shown gift stays, or the one after it takes its place.
+    const now = Math.min(shown - (index < shown ? 1 : 0), left.length - 1);
+    if (index === shown) show(now, left[now]);
+    else setPicked(now);
+  };
 
   const edit = (field: Field, raw: string) => {
     setText((t) => ({ ...t, [field]: raw }));
     if (!isValid(field, raw)) return;
-    setValues((v) => ({ ...v, [field]: Number(raw) }));
-    // The sides of a box are new ways now, a pouch is still a pouch.
-    setWayId((id) => (id?.startsWith(TUBE) ? null : id));
+    const value = { [field]: Number(raw) };
+    if (isPaper(field)) setPaper((p) => ({ ...p, ...value }));
+    // The sides of a box are new ways now, a pouch is still a pouch. The ways picked for a whole list are not lost to a new roll.
+    if (!isPaper(field) || !several) change((g) => ({ sizes: isPaper(field) ? g.sizes : { ...g.sizes, ...value }, way: g.way?.startsWith(TUBE) ? null : g.way }));
   };
 
   const pick = (next: Shape) => {
     if (next === shape) return;
-    setShape(next);
-    setWayId(null);
+    change(() => ({ shape: next, way: null }));
     setProgress(0);
   };
 
-  const ways = useMemo<Way[]>(() => SHAPES[shape].ways(values), [shape, values]);
-  const giftArea = SHAPES[shape].area(values);
-  const way = ways.find((w) => w.id === wayId) ?? ways[0];
+  const choices = useMemo(() => gifts.map((g) => choiceOf(g, paper)), [gifts, paper]);
+  const { ways, way, ribbon } = choices[shown];
+  const giftArea = SHAPES[shape].area({ ...gift.sizes, ...paper });
   const { sheet } = way;
   // Another shape keeps the ribbon, in a style that it can have.
   const styles = ribbonStyles(shape);
-  const ribbon = ribbonPicked && (styles.find((s) => s === ribbonPicked) ?? styles[0]);
+  const ribbonColor = RIBBON_COLORS.find((c) => c.id === gift.ribbonColor)!;
   const wrapped = useMemo(() => wrap(sheet, ribbon), [sheet, ribbon]);
 
-  const kind = `${shape} ${sheet.shape}`;
+  const layout = useMemo(() => layOutAll(choices.map((c) => c.way.sheet), gifts.map((g) => g.count), paper.rollWidth), [choices, gifts, paper]);
+  const ribbons = useMemo(() => ribbonsToBuy(gifts, choices), [gifts, choices]);
+  /** What the whole roll comes to with each way to wrap the shown gift: the best one on its own need not be the best on a list. */
+  const totals = useMemo(() => {
+    if (!several || ways.length < 2) return [];
+    return ways.map((w) => (w === way ? layout : layOutAll(choices.map((c, i) => (i === shown ? w.sheet : c.way.sheet)), gifts.map((g) => g.count), paper.rollWidth)).total);
+  }, [several, ways, way, layout, choices, shown, gifts, paper]);
+
+  const kind = `${gift.id} ${shape} ${sheet.shape}`;
   const progress = folded.kind === kind ? Math.min(folded.progress, wrapped.steps.length - 1) : 0;
   const setProgress = (p: number) => setFolded({ kind, progress: p });
 
   const pickRibbon = (style: RibbonStyle | null) => {
-    setRibbonPicked(style);
+    change(() => ({ ribbon: style }));
     if (style) setProgress(Infinity); // straight to the last step, to see it
   };
 
-  const query = writeLink({ shape, values, pattern: pattern.id, way: way === ways[0] ? null : way.id, ribbon, ribbonColor: ribbonColor.id });
+  const query = useMemo(() => {
+    const said = gifts.map((g, i) => ({ ...g, way: choices[i].way === choices[i].ways[0] ? null : choices[i].way.id, ribbon: choices[i].ribbon }));
+    return writeList({ gifts: said, shown, paper, pattern: pattern.id });
+  }, [gifts, choices, shown, paper, pattern]);
   useEffect(() => {
     if (query === location.search) return;
     const timer = setTimeout(() => history.replaceState(history.state, '', location.pathname + query + location.hash), LINK_DELAY);
@@ -81,16 +127,44 @@ export default function Station() {
     );
   };
 
+  /** Whole centimetres are close enough to buy by. Both are rounded before they are compared, so that the numbers add up. */
+  const buy = Math.ceil(layout.total - 1e-6);
+  const saved = Math.ceil(layout.oneByOne - 1e-6) - buy;
+  const tools = (
+    <div className="tools">
+      <CopyLink query={query} />
+      <button type="button" onClick={add} disabled={full}>Add another gift</button>
+    </div>
+  );
+
   return (
-    <div className="station">
+    <div className={several ? 'station several' : 'station'}>
       <section className="stage" aria-label="3D view">
         <Scene sheet={sheet} wrap={wrapped} pattern={pattern} ribbonColor={ribbonColor.color} progress={progress} />
         <Steps key={`${kind} ${ribbon}`} steps={wrapped.steps} progress={progress} onProgress={setProgress} />
       </section>
 
       <aside className="panel">
+        {several && (
+          <div className="card card-list">
+            <h2>Your gifts <small>{total}{full && ', the most a list can have'}</small></h2>
+            <GiftRows gifts={gifts} choices={choices} shown={shown} full={full} onShow={show} onCount={setCount} />
+            <div className="result" aria-live="polite">
+              <span>{!buy ? 'None of them fits this roll' : layout.tooBig.length ? 'For those that fit, buy' : 'For all of them, buy'}</span>
+              <strong>{buy} cm of roll</strong>
+              <span>{paper.rollWidth} cm wide{buy >= 100 && ` · ${buy / 100} m long`}{saved > 0 && ` · ${saved} cm less than cutting one after another`}</span>
+              {ribbons.map((r) => (
+                <span key={`${r.name} ${r.width}`} className="result-ribbon"><i style={{ background: r.color }} />{r.name} ribbon, {r.width} cm wide: <b>{r.length} cm</b></span>
+              ))}
+            </div>
+            {layout.tooBig.length > 0 && (
+              <p className="warn">Not counted, as {layout.tooBig.length > 1 ? 'they are' : 'it is'} too big for this roll: gift {layout.tooBig.map((i) => i + 1).join(', ')}.</p>
+            )}
+            {tools}
+          </div>
+        )}
         <div className="card card-box">
-          <h2>Your gift <small>cm</small></h2>
+          <h2>{several ? `Gift ${shown + 1}` : 'Your gift'} <small>cm</small></h2>
           <div className="shapes" role="group" aria-label="Shape">
             {(Object.keys(SHAPES) as Shape[]).map((s) => <button key={s} type="button" aria-pressed={s === shape} onClick={() => pick(s)}>{SHAPES[s].name}</button>)}
           </div>
@@ -98,12 +172,12 @@ export default function Station() {
           <div className="result" aria-live="polite">
             <span>Cut a sheet of</span>
             <strong>{cmUp(sheet.around)} × {cmUp(sheet.along)} cm</strong>
-            <span>{cmUp(sheet.cut)} cm of roll · {Math.ceil(sheet.area)} cm² of paper for a {Math.ceil(giftArea)} cm² {SHAPES[shape].noun}</span>
+            <span>{cmUp(sheet.cut)}{several ? ' cm of roll on its own · ' : ' cm of roll · '}{Math.ceil(sheet.area)} cm² of paper for a {Math.ceil(giftArea)} cm² {SHAPES[shape].noun}</span>
             {ribbon && <span className="result-ribbon">Ribbon: <b>{ribbonLength(sheet, ribbon)} cm</b>, bow included</span>}
             {way.first && <b>{way.first}</b>}
         </div>
         {!sheet.fits && <p className="warn">This roll is too narrow. You need one at least {cmUp(acrossSize(sheet))} cm wide, or several sheets taped together.</p>}
-        <CopyLink query={query} />
+        {!several && tools}
         </div>
 
         <div className="card card-paper">
@@ -113,28 +187,29 @@ export default function Station() {
             {PATTERNS.map((p) => <button key={p.id} type="button" aria-pressed={p === pattern} onClick={() => setPattern(p)}>{p.name}</button>)}
         </div>
 
-        <h2>Ribbon</h2>
+        <h2>Ribbon{several && <small> for gift {shown + 1}</small>}</h2>
         <div className="patterns" role="group" aria-label="Ribbon">
           {[null, ...styles].map((s) => <button key={s} type="button" aria-pressed={s === ribbon} onClick={() => pickRibbon(s)}>{s ? RIBBON_NAMES[s] : 'None'}</button>)}
         </div>
         {ribbon && (
           <div className="patterns" role="group" aria-label="Ribbon colour">
             {RIBBON_COLORS.map((c) => (
-              <button key={c.id} type="button" aria-pressed={c === ribbonColor} onClick={() => setRibbonColor(c)}><i style={{ background: c.color }} />{c.name}</button>
+              <button key={c.id} type="button" aria-pressed={c === ribbonColor} onClick={() => change(() => ({ ribbonColor: c.id }))}><i style={{ background: c.color }} />{c.name}</button>
             ))}
           </div>
         )}
 
         {ways.length > 1 && (
           <>
-            <h2>Ways to wrap it</h2>
+            <h2>Ways to wrap {several ? `gift ${shown + 1}` : 'it'}</h2>
             <div className="options">
               {ways.map(({ id, name, why, note, sheet: o }, i) => (
-                <button key={id} type="button" aria-pressed={id === way.id} onClick={() => setWayId(id)}>
-                  <b>{name}{i === 0 && <em>best</em>}</b>
+                <button key={id} type="button" aria-pressed={id === way.id} onClick={() => change(() => ({ way: id }))}>
+                  <b>{name}{i === 0 && <em>{several ? 'best on its own' : 'best'}</em>}</b>
                   {i === 0 && why && <span>{why}</span>}
                   {note && <span>{note}</span>}
                   <span>{cmUp(o.around)} × {cmUp(o.along)} cm · {o.fits ? `${cmUp(o.cut)} cm of roll` : 'does not fit the roll'}</span>
+                  {several && o.fits && <span>All gifts together: {Math.ceil(totals[i] - 1e-6)} cm of roll</span>}
                 </button>
               ))}
             </div>
@@ -143,9 +218,17 @@ export default function Station() {
         </div>
       </aside>
 
+      {several && layout.lengths.length > 0 && (
+        <section className="cut cut-all">
+          <h2>Cutting plan for all gifts</h2>
+          <p>{layout.lengths.length > 1 ? 'Cut the roll across into these lengths, then cut each into its pieces.' : 'Cut this length off the roll, then cut it into its pieces.'} Every cut goes straight from edge to edge. The numbers are those on your list.</p>
+          <RollPlan layout={layout} gifts={gifts} choices={choices} shown={shown} rollWidth={paper.rollWidth} onShow={show} />
+        </section>
+      )}
+
       <section className="cut">
-        <h2>Cutting plan</h2>
-        <CutPlan sheet={sheet} wrap={wrapped} rollWidth={values.rollWidth} />
+        <h2>{several ? <>Folds of gift {shown + 1} <small>{nameOf(gift)}, cut on its own</small></> : 'Cutting plan'}</h2>
+        <CutPlan sheet={sheet} wrap={wrapped} rollWidth={paper.rollWidth} />
       </section>
     </div>
   );

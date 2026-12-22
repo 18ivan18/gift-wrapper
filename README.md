@@ -8,6 +8,8 @@ Type in the size of a box, a cylinder, a bottle or something soft and get the sh
 
 The address bar always holds a link to the gift you typed in, for example `?shape=cylinder&diameter=5&height=60&pattern=dots`. **Copy link** copies it. A way to wrap it other than the best one is in the link too: `tube=20` or `way=diagonal` for a box, `way=box` or `way=pouch` for something soft. A ribbon is `ribbon=cross`, `band` or `neck`, with `ribboncolor=red`, `cream` or `navy` if it is not gold.
 
+**Add another gift** starts a list: every gift has its own shape, sizes, way to wrap it, ribbon and number of the same, and all share the roll, its pattern and the overlaps. The page then says how much roll and ribbon to buy, and draws all sheets on the roll so that they waste little of it. A list can have up to 40 gifts, and its link looks like `?roll=60&gift=box_30x20x10&gift=cylinder_8x12_band-red_x3&show=2`: shape, sizes, a way to wrap it if it is not the best one, the ribbon, and how many.
+
 ## Run it
 
     npm install
@@ -70,11 +72,17 @@ A ribbon is optional, and is tied in extra steps after the paper. The piece to c
 
 The five spans are a rule of thumb: the two loops take about 2.4 of them, the tails 0.8 each, and the rest is for the knots and for trimming. The ribbon in the 3D view is pulled tight, so its path is the convex outline of the finished paper; a test compares its length with these formulas. The bow itself is stylised, and where the ends cross underneath it shows two flat strands instead of a twist.
 
+With several gifts, the sheets are laid out on one roll. They may be turned by 90°, and every cut goes straight from edge to edge of the paper in hand. The app puts the pieces down one by one, each where it makes the roll longest by the least, and tries this in thousands of orders, mostly small changes to the best one so far. That takes a few milliseconds. One piece after another, as each would be cut on its own, is one of the tries, so the result is never longer than that; on made-up lists of 5 to 40 everyday gifts it was 11 to 14% shorter on average. It is a good layout, not always the best possible one. Sides are rounded up to whole millimetres first.
+
+The app does not change how a gift is wrapped to make the list shorter, as the 3D view would then change whenever another gift does. Instead, each way to wrap a gift shows what the whole list would take with it.
+
 - `src/lib/sheet.ts`: the paper calculator
 - `src/lib/fold.ts` (box), `src/lib/diagonal.ts` (box, diagonally), `src/lib/roll.ts` (cylinder), `src/lib/bottle.ts` (bottle, on top of the cylinder) and `src/lib/pouch.ts` (soft): the fold lines, and where the paper is at every moment
 - `src/lib/ribbon.ts`: the ribbon's length, and its shape while it is tied
 - `src/lib/ways.ts`: the ways to wrap each shape, best first
 - `src/lib/wrap.ts`: what the views need to know about any shape
 - `src/lib/form.ts`: the sizes to ask for, their limits and starting values, and each shape's calculator
+- `src/lib/gifts.ts`: a list of gifts, and what to buy for it
+- `src/lib/pack.ts`: laying out sheets on one roll
 - `src/lib/link.ts`: reading and writing the shareable link
-- `src/components/`: the 3D scene, cutting plan and step slider
+- `src/components/`: the 3D scene, cutting plans, list of gifts and step slider

@@ -1,6 +1,8 @@
 // The gift and its paper as a link, such as ?shape=cylinder&diameter=5&height=60&pattern=dots.
 // Only what differs from the start is written, and whatever does not make sense is read as the start.
-import { FIELDS, isValid, PAPER_FIELDS, SHAPES, START, type Field, type Shape, type Values } from './form';
+// Several gifts are a list, such as ?roll=60&gift=box_30x20x10&gift=cylinder_8x12_band-red_x3, on the same paper.
+import { FIELDS, isValid, PAPER_FIELDS, SHAPES, splitValues, START, type Field, type Shape, type Values } from './form';
+import { countOf, MAX_GIFTS, type Gift, type GiftList } from './gifts';
 import { PATTERNS } from './patterns';
 import { RIBBON_COLORS, ribbonStyles, type RibbonColor, type RibbonStyle } from './ribbon';
 import { TUBE } from './ways';
@@ -55,4 +57,53 @@ export function writeLink({ shape, values, pattern, way, ribbon, ribbonColor }: 
   if (ribbon && ribbonColor !== COLOR_IDS[0]) params.set('ribboncolor', ribbonColor);
   const query = params.toString();
   return query && `?${query}`;
+}
+
+/** One gift of a list: shape, sizes, then what applies of the way to wrap it, the ribbon and how many there are. */
+function writeGift({ shape, sizes, way, ribbon, ribbonColor, count }: Gift): string {
+  const fields: readonly (keyof typeof sizes)[] = SHAPES[shape].fields;
+  const color = ribbonColor === COLOR_IDS[0] ? '' : `-${ribbonColor}`;
+  return [shape, fields.map((f) => sizes[f]).join('x'), way, ribbon && ribbon + color, count > 1 && `x${count}`].filter(Boolean).join('_');
+}
+
+/** Null when its shape or a size makes no sense: a gift that was never on the list would make the total wrong. */
+function readGift(text: string, paper: Values): Gift | null {
+  const [name, size = '', ...rest] = text.split('_');
+  const shape = SHAPE_IDS.find((s) => s === name);
+  if (!shape) return null;
+  const fields: readonly Field[] = SHAPES[shape].fields;
+  const typed = size.split('x');
+  if (typed.length !== fields.length || !fields.every((f, i) => isValid(f, typed[i]))) return null;
+  const values: Values = { ...paper, ...Object.fromEntries(fields.map((f, i) => [f, Number(typed[i])])) };
+  const way = SHAPES[shape].ways(values).find((w) => rest.includes(w.id))?.id ?? null;
+  const ribbon = ribbonStyles(shape).find((style) => rest.some((r) => r.split('-')[0] === style)) ?? null;
+  const ribbonColor = oneOf(ribbon && (rest.find((r) => r.startsWith(`${ribbon}-`))?.split('-')[1] ?? null), COLOR_IDS);
+  const count = Number(rest.find((r) => /^x\d+$/.test(r))?.slice(1) ?? 1);
+  return { shape, sizes: splitValues(values).sizes, way, ribbon, ribbonColor, count: Math.max(1, count) };
+}
+
+/** Reads links to one gift and to several. What is past the most gifts a list can have is left out. */
+export function readList(query: string): GiftList {
+  const params = new URLSearchParams(query);
+  // The paper and the pattern are written the same way in both.
+  const { values, pattern, ...one } = readLink(query);
+  const { sizes, paper } = splitValues(values);
+  const gifts: Gift[] = [];
+  for (const text of params.getAll('gift')) {
+    const room = MAX_GIFTS - countOf(gifts);
+    const gift = room > 0 && readGift(text, { ...START, ...paper });
+    if (gift) gifts.push({ ...gift, count: Math.min(room, gift.count) });
+  }
+  if (!gifts.length) gifts.push({ ...one, sizes, count: 1 });
+  const shown = Number(params.get('show')) - 1;
+  return { gifts, shown: gifts[shown] ? shown : 0, paper, pattern };
+}
+
+/** One gift gives the same link as it always did. */
+export function writeList({ gifts, shown, paper, pattern }: GiftList): string {
+  if (countOf(gifts) === 1) return writeLink({ ...gifts[0], values: { ...gifts[0].sizes, ...paper }, pattern });
+  const params = new URLSearchParams(writeLink({ shape: SHAPE_IDS[0], values: { ...START, ...paper }, pattern, way: null, ribbon: null, ribbonColor: COLOR_IDS[0] }));
+  for (const gift of gifts) params.append('gift', writeGift(gift));
+  if (shown) params.set('show', String(shown + 1));
+  return `?${params}`;
 }

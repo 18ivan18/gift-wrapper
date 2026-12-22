@@ -1,6 +1,6 @@
 // What the form asks for: every size with its limits and starting value, and which sizes each shape has.
 // The page and the links (link.ts) are both made from these tables.
-import { bottleArea, boxArea, cylinderArea } from './sheet';
+import { bottleArea, boxArea, cylinderArea, type Settings } from './sheet';
 import { bottleWays, boxWays, cylinderWays, softWays, type Way } from './ways';
 
 /** `param` is the name in a link. Links leave out starting values, so changing `param` or `start` changes what old links mean.
@@ -60,6 +60,12 @@ export const perField = <T>(get: (field: Field) => T) =>
   Object.fromEntries((Object.keys(FIELDS) as Field[]).map((f) => [f, get(f)])) as Record<Field, T>;
 
 export const START: Values = perField((f) => FIELDS[f].start);
+
+/** The sizes of a gift, apart from the paper that several gifts share. */
+export type Sizes = Omit<Values, keyof Settings>;
+export function splitValues({ rollWidth, seam, endOverlap, ...sizes }: Values): { sizes: Sizes; paper: Settings } {
+  return { sizes, paper: { rollWidth, seam, endOverlap } };
+}
 
 export function isValid(field: Field, raw: string): boolean {
   const n = Number(raw);

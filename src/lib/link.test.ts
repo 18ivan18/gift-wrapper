@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { FIELDS, PAPER_FIELDS, SHAPES, START } from './form';
-import { readLink, writeLink, type Setup } from './link';
+import { FIELDS, PAPER_FIELDS, SHAPES, splitValues, START } from './form';
+import { countOf, MAX_GIFTS, type Gift, type GiftList } from './gifts';
+import { readLink, readList, writeLink, writeList, type Setup } from './link';
+import { RIBBON_NAMES } from './ribbon';
 
 const DEFAULT: Setup = { shape: 'box', values: START, pattern: 'stripes', way: null, ribbon: null, ribbonColor: 'gold' };
 
@@ -70,4 +72,56 @@ describe('readLink', () => {
   });
   it('drops diagonal for a box that is too long for it', () => expect(readLink('?x=60&y=5&z=5&way=diagonal').way).toBeNull());
   it('ignores the way to wrap a box for a cylinder', () => expect(readLink('?shape=cylinder&tube=20').way).toBeNull());
+});
+
+describe('a list of gifts in a link', () => {
+  const { sizes, paper } = splitValues(START);
+  const BOX: Gift = { shape: 'box', sizes, way: null, ribbon: null, ribbonColor: 'gold', count: 1 };
+  const LIST: GiftList = { gifts: [BOX], shown: 0, paper, pattern: 'stripes' };
+  const MANY: GiftList = {
+    gifts: [
+      { ...BOX, ribbon: 'cross', ribbonColor: 'navy' },
+      { ...BOX, sizes: { ...sizes, x: 33.3 }, way: 'tube-33.3', count: 2 },
+      { ...BOX, shape: 'cylinder', sizes: { ...sizes, diameter: 5 }, ribbon: 'band', count: 3 },
+      { ...BOX, shape: 'bottle', ribbon: 'neck', ribbonColor: 'red' },
+      { ...BOX, shape: 'soft', way: 'box' },
+      { ...BOX, way: 'diagonal' },
+    ],
+    shown: 2, paper: { ...paper, rollWidth: 60, seam: 0 }, pattern: 'dots',
+  };
+
+  it('is compact and readable, and gives back what was written', () => {
+    const link = '?roll=60&seam=0&pattern=dots&gift=box_30x20x10_cross-navy&gift=box_33.3x20x10_tube-33.3_x2&gift=cylinder_5x12_band_x3&gift=bottle_7.5x30_neck-red&gift=soft_30x25x6_box&gift=box_30x20x10_diagonal&show=3';
+    expect(writeList(MANY)).toBe(link);
+    expect(readList(link)).toEqual(MANY);
+  });
+  it('is the simple link when there is one gift', () => {
+    expect(writeList(LIST)).toBe('');
+    for (const query of ['', '?shape=cylinder&diameter=5&height=60.5&seam=0&pattern=dots', '?x=40&tube=20', '?shape=soft&way=box&ribbon=cross&ribboncolor=red']) {
+      const list = readList(query);
+      expect(list).toMatchObject({ gifts: [{ count: 1 }], shown: 0 });
+      expect(writeList(list)).toBe(query);
+      expect(writeLink(readLink(query))).toBe(query);
+    }
+  });
+  it('is a list for several of the same', () => {
+    const two = { ...LIST, gifts: [{ ...BOX, count: 2 }] };
+    expect(writeList(two)).toBe('?gift=box_30x20x10_x2');
+    expect(readList('?gift=box_30x20x10_x2')).toEqual(two);
+  });
+  it.each(['?gift=', '?gift=pyramid_3x3', '?gift=constructor_1', '?gift=box_30x20', '?gift=box_0x20x10&gift=box_axbxc', '?gift=%E0%A4%A&show=7', '?gift=box_30x20x10&show=-1', '?gift=box_30x20x10_pouch_neck_x0_x-2_&show=x'])(
+    'falls back to one gift on %s', (query) => expect(readList(query)).toEqual(LIST));
+  it('leaves out gifts that make no sense and keeps the others', () => {
+    expect(readList('?gift=box_30x20x900&gift=box_30x20x10&gift=cone_2x2&gift=cylinder_5x12&show=2').gifts.map((g) => g.shape)).toEqual(['box', 'cylinder']);
+  });
+  it('stops at the most gifts a list can have', () => {
+    expect(countOf(readList('?gift=box_30x20x10_x999999999999').gifts)).toBe(MAX_GIFTS);
+    const { gifts } = readList(`?${'gift=box_30x20x10_x3&'.repeat(30)}`);
+    expect(countOf(gifts)).toBe(MAX_GIFTS);
+    expect(gifts.at(-1)!.count).toBe(MAX_GIFTS % 3 || 3);
+  });
+  it('can tell a way to wrap from a ribbon', () => {
+    const ways = Object.values(SHAPES).flatMap((s) => s.ways(START).map((w) => w.id));
+    for (const way of ways) expect(Object.keys(RIBBON_NAMES)).not.toContain(way.split('-')[0]);
+  });
 });
