@@ -71,8 +71,9 @@ function createScene(host: HTMLElement): Api {
   const softGift = new THREE.Group().add(new THREE.Mesh(new THREE.BufferGeometry(), cloth), new THREE.LineLoop(new THREE.BufferGeometry(), line));
   const string = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshToonMaterial({ color: 0xf2c14e, gradientMap: pushed.gradientMap }));
   // Its edges are dark triangles instead of lines, so it is not pushed back: that would let the lines of the paper through.
-  const satin = new THREE.MeshToonMaterial({ gradientMap: pushed.gradientMap, side: THREE.DoubleSide });
-  const ribbon = new THREE.Mesh(new THREE.BufferGeometry(), [satin, new THREE.MeshBasicMaterial({ color: INK, side: THREE.DoubleSide })]);
+  const satin = [0, 1].map(() => new THREE.MeshToonMaterial({ gradientMap: pushed.gradientMap, side: THREE.DoubleSide }));
+  const ribbonColor = new THREE.Color();
+  const ribbon = new THREE.Mesh(new THREE.BufferGeometry(), [...satin, new THREE.MeshBasicMaterial({ color: INK, side: THREE.DoubleSide })]);
   ribbon.frustumCulled = false;
   const gift = new THREE.Group().add(boxGift, turnedGift, softGift, string);
   const turn = ({ side, sides, color }: NonNullable<Wrap['turned']>) => {
@@ -147,7 +148,9 @@ function createScene(host: HTMLElement): Api {
     // On a tiny gift the bow is the bigger of the two.
     const giftDiag = Math.max(Math.hypot(...wrap.size), wrap.ribbon ? wrap.ribbon.span * 1.2 + wrap.size[1] : 0) * root.scale.x;
     const flat = 1 - THREE.MathUtils.smoothstep(progress, ...(wrap.closeIn ?? [1, 4]));
-    const need = THREE.MathUtils.lerp(giftDiag * 1.35, SIZE * 1.12, flat);
+    const { loose = 0, close = 0 } = wrap.ribbon ? { loose: wrap.ribbon.loose(all), close: wrap.ribbon.close(all) } : {};
+    const open = THREE.MathUtils.lerp(giftDiag * (1.35 + loose), SIZE * 1.12, flat);
+    const need = THREE.MathUtils.lerp(open, (wrap.ribbon?.room(all) ?? 0) * root.scale.x, close);
     const aspect = w / h;
     // A soft gift waits beside the paper until it goes in. Seen from HOME, this is how far to the left it reaches.
     const [across, , along] = wrap.soft ?? [0, 0, 0];
@@ -161,29 +164,53 @@ function createScene(host: HTMLElement): Api {
     render();
   };
 
-  /** Ties the ribbon around the finished gift, which is tipped up when the ribbon turns underneath. */
+  /** The two halves of the ribbon are lighter and darker while they are tied. */
+  const shade = () => {
+    const by = wrap?.ribbon?.shade(all) ?? 0;
+    satin[0].color.copy(ribbonColor).lerp(new THREE.Color(0xffffff), 0.45 * by);
+    satin[1].color.copy(ribbonColor).lerp(new THREE.Color(INK), 0.42 * by);
+  };
+
+  /** Ties the ribbon around the finished gift, which is tipped up when the ribbon turns underneath, and turned to show the knot. */
   const tie = () => {
-    const { points, dark } = wrap?.ribbon?.mesh(all) ?? { points: [], dark: [] };
+    const view = wrap?.ribbon;
+    const { points, kinds } = view?.mesh(all) ?? { points: [], kinds: [] };
     ribbon.geometry.dispose();
     ribbon.geometry = new THREE.BufferGeometry();
-    // The light triangles first, then the dark ones.
-    const order = [false, true].map((d) => dark.flatMap((is, i) => (is === d ? points.slice(3 * i, 3 * i + 3) : [])));
+    const order = ribbon.material.map((_, m) => kinds.flatMap((kind, i) => (kind === m ? points.slice(3 * i, 3 * i + 3) : [])));
     ribbon.visible = points.length > 0;
     if (ribbon.visible) {
       ribbon.geometry.setAttribute('position', new THREE.Float32BufferAttribute(order.flat(2), 3));
       ribbon.geometry.computeVertexNormals();
-      ribbon.geometry.addGroup(0, order[0].length, 0);
-      ribbon.geometry.addGroup(order[0].length, order[1].length, 1);
+      let from = 0;
+      order.forEach((of, m) => {
+        ribbon.geometry.addGroup(from, of.length, m);
+        from += of.length;
+      });
     }
-    const tip = -(wrap?.ribbon?.tip(all) ?? 0);
-    const middle = ((wrap?.size[1] ?? 0) / 2) * root.scale.x;
-    root.rotation.x = tip;
-    root.position.set(0, middle * (1 - Math.cos(tip)), -middle * Math.sin(tip));
+    shade();
+    const middle = new THREE.Vector3(0, (wrap?.size[1] ?? 0) / 2, 0);
+    const target = middle.clone().multiplyScalar(root.scale.x);
+    root.quaternion.setFromAxisAngle(new THREE.Vector3(1, 0, 0), -(view?.tip(all) ?? 0));
+    const close = view?.close(all) ?? 0;
+    if (view && close > 0) {
+      const [a, v, n, origin] = [view.knot.a, view.knot.v, view.knot.n, view.knot.origin].map((p) => new THREE.Vector3(...p));
+      // Seen from HOME: to the right, up, and towards the viewer.
+      const toward = HOME.clone().normalize();
+      const right = new THREE.Vector3(0, 1, 0).cross(toward).normalize();
+      const up = toward.clone().cross(right);
+      const out = toward.clone().multiplyScalar(Math.cos(view.knot.raised)).addScaledVector(up, Math.sin(view.knot.raised));
+      const facing = new THREE.Matrix4().makeBasis(right, out, right.clone().cross(out)).multiply(new THREE.Matrix4().makeBasis(a, n, v).transpose());
+      root.quaternion.slerp(new THREE.Quaternion().setFromRotationMatrix(facing), close);
+      middle.lerp(origin.addScaledVector(n, view.span * 0.12), close);
+    }
+    // What is looked at stays in the middle of the view.
+    root.position.copy(target).sub(middle.multiplyScalar(root.scale.x).applyQuaternion(root.quaternion));
   };
 
   const refold = () => {
     if (!sheet || !wrap) return;
-    progress = Math.min(all, wrap.ribbon?.paperDone ?? Infinity);
+    progress = wrap.ribbon?.paper(all) ?? all;
     tie();
     const lines = edges.filter(({ from, until }) => progress >= from && progress < until);
     for (const [geometry, points] of [[paper, faces], [creases, lines]] as const) {
@@ -273,7 +300,8 @@ function createScene(host: HTMLElement): Api {
       render();
     },
     setRibbonColor(color) {
-      satin.color.set(color);
+      ribbonColor.set(color);
+      shade();
       render();
     },
     setProgress(p) {

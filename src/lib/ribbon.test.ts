@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { P2, P3 } from './fold';
-import { bowAllowance, bowFor, bowRibbon, hull, ribbonLength, ribbonPath, ribbonStyles, strandLength, strands, type RibbonStyle } from './ribbon';
+import { bowAllowance, bowFor, hull, ribbonLength, ribbonPath, ribbonStyles, strandLength, strands, type RibbonStyle } from './ribbon';
 import { bottleSheet, cylinderSheet, diagonalSheet, pouchSheet, sheetOptions, type Dims, type Sheet } from './sheet';
 import { wrap } from './wrap';
 
@@ -39,10 +39,10 @@ describe('the length', () => {
   it('goes the shorter way for a band', () => {
     for (const o of sheetOptions([30, 20, 10], SETTINGS)) expect(ribbonPath(o, 'band')).toBe(2 * (Math.min(o.width, o.length) + o.height));
   });
-  it('adds five bows and rounds up to 5 cm', () => {
+  it('adds the bow and rounds up to 5 cm', () => {
     const o = box([30, 20, 10]);
-    expect(bowAllowance(o)).toBeCloseTo(5 * 0.6 * Math.sqrt(600));
-    expect(ribbonLength(o, 'cross')).toBe(215); // 140 + 73.5
+    expect(bowAllowance(o)).toBeCloseTo(4 * 0.6 * Math.sqrt(600) + 14 * 2.5);
+    expect(ribbonLength(o, 'cross')).toBe(235); // 140 + 93.8
     expect(ribbonLength(bottleSheet(7.5, 30, SETTINGS), 'neck') % 5).toBe(0);
   });
   it('keeps the bow within what can be tied', () => {
@@ -62,8 +62,9 @@ describe.each(ALL)('%s', (_name, o, style) => {
   const view = wrap(o, style);
   const { ribbon, steps } = view;
 
-  it('is enough for the bow that is drawn', () => {
-    expect(bowRibbon(bowFor(o))).toBeLessThan(bowAllowance(o));
+  it('is long enough for the bow that is drawn', () => {
+    // The drawn paper and stickers are a little thicker than real ones, which shows around something long or wide.
+    expect(Math.max(...ribbon!.ends.needed)).toBeLessThan(ribbon!.ends.length + 0.06 * Math.max(...view.size));
     expect(ribbonLength(o, style)).toBeGreaterThanOrEqual(ribbonPath(o, style) + bowAllowance(o) - 1e-6);
   });
 
@@ -99,16 +100,36 @@ describe.each(ALL)('%s', (_name, o, style) => {
   });
 
   it('goes on after the paper, one step at a time', () => {
-    const start = steps.length - 1 - { cross: 4, band: 3, neck: 2 }[style];
+    const start = steps.length - 1 - { cross: 8, band: 7, neck: 7 }[style];
     expect(new Set(steps.map((s) => s.title)).size).toBe(steps.length);
     expect(ribbon!.mesh(start).points).toEqual([]);
     for (let p = start + 0.25; p < steps.length; p += 0.25) {
-      const { points, dark } = ribbon!.mesh(p);
-      expect(points.length).toBe(3 * dark.length);
+      const { points, kinds } = ribbon!.mesh(p);
+      expect(points.length).toBe(3 * kinds.length);
       expect(points.length).toBeGreaterThan(0);
       expect(points.flat().every(Number.isFinite)).toBe(true);
     }
     expect(ribbon!.tip(steps.length - 1)).toBeCloseTo(0);
+    expect(ribbon!.close(steps.length - 1)).toBeCloseTo(0);
+    expect(ribbon!.paper(steps.length - 1)).toBe(steps.length - 1 - (style === 'neck' ? 6 : style === 'cross' ? 8 : 7));
+  });
+
+  it('moves without jumps, and keeps its length while it is tied', () => {
+    const { span, ends } = ribbon!;
+    const apart = (a: P3, b: P3) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+    const STEP = 0.01;
+    let before = ends.at(steps.length - 7);
+    for (let p = steps.length - 7 + STEP; p < steps.length - 1; p += STEP) {
+      const now = ends.at(p);
+      now.forEach((end, i) => {
+        expect(Math.max(...end.map((q, j) => apart(q, before[i][j])))).toBeLessThan(0.3 * span);
+        // Rows cut corners, so it can only look a little shorter.
+        const drawn = end.slice(1).reduce((sum, q, j) => sum + apart(q, end[j]), 0);
+        expect(drawn / ends.length).toBeGreaterThan(0.93);
+        expect(drawn / ends.length).toBeLessThan(1.001);
+      });
+      before = now;
+    }
   });
 });
 
@@ -116,10 +137,14 @@ it('changes nothing without a ribbon', () => {
   for (const [, o] of CASES) expect(wrap(o).ribbon).toBeUndefined();
 });
 
+/** Of the ring around the neck: the loose ends are further out. */
+const bottleRadius = (o: Sheet) => ribbonPath(o, 'neck') / (2 * Math.PI);
+
 it('keeps the ribbon outside the neck of a bottle, all around', () => {
   const o = bottleSheet(7.5, 30, SETTINGS);
   const w = wrap(o, 'neck');
-  const { points } = w.ribbon!.mesh(6.55); // the ring is almost closed and there is no knot yet
+  const { points: all } = w.ribbon!.mesh(6.999); // the ring is almost closed and there is no knot yet
+  const points = all.filter((p) => Math.hypot(p[0], p[2]) < 1.1 * bottleRadius(o));
   const paper = paperOf(o).flat();
   const [low, high] = [Math.min(...points.map((p) => p[1])), Math.max(...points.map((p) => p[1]))];
   expect(high - low).toBeCloseTo(bowFor(o).width);

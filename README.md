@@ -78,9 +78,9 @@ A ribbon is optional, and is tied in extra steps after the paper. The piece to c
 - band on a cylinder: `π × diameter`; a cross adds `2 × (height + diameter)`
 - on a pouch: `2 × pouch width`; a cross adds `2 × pouch length`
 - on a bottle: once around the gathered neck
-- the bow: `5 × its span`, where the span is `0.6 × √(length × width)` of the side it sits on, between 5 and 30 cm
+- the bow: `4 × its span + 14 × the ribbon's width`, where the span is `0.6 × √(length × width)` of the side it sits on, between 5 and 30 cm
 
-The five spans are a rule of thumb: the two loops take about 2.4 of them, the tails 0.8 each, and the rest is for the knots and for trimming. The ribbon in the 3D view is pulled tight, so its path is the convex outline of the finished paper; a test compares its length with these formulas. The bow itself is stylised, and where the ends cross underneath it shows two flat strands instead of a twist.
+The two loops take about 2.4 spans and the tails 0.8 each; the rest is for the knots, which take more of a wide ribbon. The 3D view ties the bow as you would: the ends go around the gift, cross, tuck under, and make two loops, one pushed through under the other. It moves in close for that, and shows the two halves of the ribbon in a light and a dark shade until the bow is done. The ribbon keeps its real length all the time, and a test checks that it is enough for the bow that is drawn. How it moves is laid out by hand, not simulated, so a real ribbon will crease and twist in its own way.
 
 With several gifts, the sheets are laid out on one roll. They may be turned by 90°, and every cut goes straight from edge to edge of the paper in hand. The app puts the pieces down one by one, each where it makes the roll longest by the least, and tries this in thousands of orders, mostly small changes to the best one so far. That takes a few milliseconds. One piece after another, as each would be cut on its own, is one of the tries, so the result is never longer than that; on made-up lists of 5 to 40 everyday gifts it was 11 to 14% shorter on average. It is a good layout, not always the best possible one. Sides are rounded up to whole millimetres first.
 
@@ -90,7 +90,8 @@ To work offline, a service worker keeps all files of a build on the device. The 
 
 - `src/lib/sheet.ts`: the paper calculator
 - `src/lib/fold.ts` (box), `src/lib/diagonal.ts` (box, diagonally), `src/lib/roll.ts` (cylinder), `src/lib/bottle.ts` (bottle, on top of the cylinder) and `src/lib/pouch.ts` (soft): the fold lines, and where the paper is at every moment
-- `src/lib/ribbon.ts`: the ribbon's length, and its shape while it is tied
+- `src/lib/ribbon.ts`: the ribbon's length, and its way around the gift
+- `src/lib/tie.ts`: the knot and the bow, from crossing the ends to trimming them
 - `src/lib/ways.ts`: the ways to wrap each shape, best first
 - `src/lib/wrap.ts`: what the views need to know about any shape
 - `src/lib/form.ts`: the sizes to ask for, their limits and starting values, and each shape's calculator

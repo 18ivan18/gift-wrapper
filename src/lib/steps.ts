@@ -10,6 +10,8 @@ import type { BottleSheet, BoxSheet, CylinderSheet, DiagonalSheet, PouchSheet, S
 export interface Step {
   title: string;
   text: string;
+  /** How long it plays, in seconds, if not as long as most. */
+  seconds?: number;
 }
 
 /** What to do with a box, in the order of STEP. */
@@ -129,23 +131,26 @@ export function pouchSteps(o: PouchSheet): Step[] {
 export function ribbonSteps(o: Sheet, style: RibbonStyle, paper: Step[]): Step[] {
   const { width, tail } = bowFor(o);
   const cut = `Cut ${ribbonLength(o, style)} cm of ribbon, about ${cm(width)} cm wide.`;
-  const bow: Step = { title: 'Bow', text: `Make a loop with each end, cross the loops and pull one through under the other. Pull the bow tight and trim both tails to about ${Math.round(tail)} cm, with a small notch.` };
+  const shades = 'The picture shows its two halves in a light and a dark shade, so that you can tell them apart.';
+  const seconds = 3.2;
+  const tie: Step[] = [
+    { title: 'Cross over', seconds, text: 'Cross the two ends: the light one goes over the dark one.' },
+    { title: 'Tuck under', seconds, text: `Bring the light end around the back and push it under the crossing${style === 'cross' ? ', below both ribbons,' : ''} towards you. Pull both ends tight. This is a half knot${style === 'neck' ? ', and it holds the paper: now pull the paper above it open into a loose ruffle.' : '; a finger on it keeps it tight.'}` },
+    { title: 'First loop', seconds, text: 'Fold the dark end into a loop and pinch it at the knot. Its tail stays on the left.' },
+    { title: 'Wrap around', seconds, text: 'Take the light end up from the front, over the bottom of the loop and down behind it.' },
+    { title: 'Pull through', seconds: 4, text: 'There is now a small gap under the light ribbon, between the loop and the knot. Push the middle of the light end through it from behind, so that it comes out at the front as a second loop. Pull both loops sideways until the bow is tight.' },
+    { title: 'Trim', seconds, text: `Even out the loops and lay both tails to the front. Cut each to about ${Math.round(tail)} cm, with a small notch.` },
+  ];
   if (style === 'neck')
-    return [...paper.slice(0, -1), {
-      title: 'Tie',
-      text: `${cut} Put its middle behind the neck, just above the shoulder, bring both ends to the front and tie a tight knot. Then pull the paper above it open into a loose ruffle.`,
-    }, bow];
+    return [...paper.slice(0, -1), { title: 'Ribbon', seconds, text: `${cut} Put its middle behind the neck, just above the shoulder, and bring both ends to the front. ${shades}` }, ...tie];
   if (style === 'band')
-    return [...paper,
-      { title: 'Ribbon', text: `${cut} Put the gift down on the middle of it, so that it runs around the middle of the gift, and bring both ends up to the top. A bit of tape underneath keeps it from slipping.` },
-      { title: 'Knot', text: 'Cross the two ends on top, pull them tight and tie a knot.' },
-      bow,
-    ];
+    return [...paper, { title: 'Ribbon', seconds, text: `${cut} Put the gift down on the middle of it, and bring both ends up around the middle of the gift to the top. A bit of tape underneath keeps it from slipping. ${shades}` }, ...tie];
+  // The first way around is the longer one.
   const round = o.shape === 'cylinder';
+  const ends = round && o.length >= o.diameter;
   return [...paper,
-    { title: 'Ribbon', text: `${cut} Lay its middle across the middle of the top and bring both ends down ${round ? 'around the sides' : 'the two sides'}.` },
-    { title: 'Cross', text: `Tip the gift up. Cross the two ends under the middle and give them a quarter turn, so that they run the other way. Pull them tight, set the gift down and bring them up ${round ? 'over its two round ends' : 'the other two sides'} to the top.` },
-    { title: 'Knot', text: 'Slip one end under the ribbon in the middle of the top, pull both ends tight and tie a knot.' },
-    bow,
+    { title: 'Ribbon', seconds, text: `${cut} Lay its middle across the middle of the top${round ? '' : ', the long way,'} and bring both ends down ${ends ? 'over the two round ends' : round ? 'around the sides' : 'the two sides'}. ${shades}` },
+    { title: 'Turn', seconds: 4, text: `Tip the gift up. Cross the two ends under the middle and give them a quarter turn, so that they run the other way. Pull them tight, set the gift down and bring them up ${ends ? 'around the sides' : round ? 'over its two round ends' : 'the other two sides'} to the top.` },
+    ...tie,
   ];
 }

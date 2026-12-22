@@ -123,6 +123,13 @@ export default function Station() {
     if (style) setProgress(Infinity); // straight to the last step, to see it
   };
 
+  const [playFrom, setPlayFrom] = useState<{ step: number } | null>(null);
+  const showTying = () => {
+    setPlayFrom({ step: wrapped.steps.findIndex((s) => s.title === 'Ribbon') - 1 });
+    // On a phone the picture is further up.
+    station.current?.querySelector('.stage')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  };
+
   const query = useMemo(() => {
     const said = gifts.map((g, i) => ({ ...g, way: choices[i].way === choices[i].ways[0] ? null : choices[i].way.id, ribbon: choices[i].ribbon }));
     return writeList({ gifts: said, shown, paper, pattern: pattern.id });
@@ -166,7 +173,7 @@ export default function Station() {
     <div className={several ? 'station several' : 'station'} ref={station}>
       <section className="stage" aria-label="3D view">
         <Scene sheet={sheet} wrap={wrapped} pattern={pattern} ribbonColor={ribbonColor.color} progress={progress} />
-        <Steps key={`${kind} ${ribbon}`} steps={wrapped.steps} progress={progress} onProgress={setProgress} />
+        <Steps key={`${kind} ${ribbon}`} steps={wrapped.steps} progress={progress} onProgress={setProgress} playFrom={playFrom} />
       </section>
 
       <aside className="panel">
@@ -221,6 +228,7 @@ export default function Station() {
             {RIBBON_COLORS.map((c) => (
               <button key={c.id} type="button" aria-pressed={c === ribbonColor} onClick={() => change(() => ({ ribbonColor: c.id }))}><i style={{ background: c.color }} />{c.name}</button>
             ))}
+            <button type="button" onClick={showTying}>Show how to tie it</button>
           </div>
         )}
 
