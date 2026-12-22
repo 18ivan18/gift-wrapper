@@ -41,6 +41,21 @@ export default function Station() {
   const several = total > 1;
   const full = total >= MAX_GIFTS;
 
+  const station = useRef<HTMLDivElement>(null);
+  /** Set to a row of the list, or to "Add another gift", when the button just pressed may go away or be turned off. */
+  const refocus = useRef<number | 'add' | null>(null);
+  useEffect(() => {
+    const to = refocus.current;
+    refocus.current = null;
+    const focused = document.activeElement;
+    if (to === null || !station.current || (focused !== document.body && !focused?.matches(':disabled'))) return;
+    const row = station.current.querySelectorAll<HTMLElement>('.gift')[to === 'add' ? shown : to];
+    const button = station.current.querySelector<HTMLElement>('.add:enabled');
+    // The page stays where it is, as the new gift is what matters. A long list may have to scroll to its row.
+    if (button && (to === 'add' || !row)) button.focus({ preventScroll: true });
+    else row?.focus();
+  }, [gifts]);
+
   const change = (next: (g: Gift) => Partial<Gift>) => setGifts((all) => all.map((g) => (g.id === gift.id ? { ...g, ...next(g) } : g)));
   const show = (index: number, of: Gift = gifts[index]) => {
     if (index === shown && of === gift) return;
@@ -49,6 +64,7 @@ export default function Station() {
     setText((t) => ({ ...t, ...perField((f) => (isPaper(f) ? t[f] : String({ ...START, ...of.sizes }[f]))) }));
   };
   const add = () => {
+    refocus.current = 'add';
     // Often all gifts get the same ribbon.
     const { ribbon, ribbonColor } = gift;
     const next = { ...readList('').gifts[0], ribbon, ribbonColor, id: nextId.current++ };
@@ -56,6 +72,7 @@ export default function Station() {
     show(gifts.length, next);
   };
   const setCount = (index: number, count: number) => {
+    refocus.current = Math.min(index, gifts.length - (count > 0 ? 1 : 2));
     if (count > 0) return setGifts(gifts.map((g, i) => (i === index ? { ...g, count } : g)));
     const left = gifts.filter((_, i) => i !== index);
     setGifts(left);
@@ -141,12 +158,12 @@ export default function Station() {
   const tools = (
     <div className="tools">
       <CopyLink query={query} />
-      <button type="button" onClick={add} disabled={full}>Add another gift</button>
+      <button type="button" className="add" onClick={add} disabled={full}>Add another gift</button>
     </div>
   );
 
   return (
-    <div className={several ? 'station several' : 'station'}>
+    <div className={several ? 'station several' : 'station'} ref={station}>
       <section className="stage" aria-label="3D view">
         <Scene sheet={sheet} wrap={wrapped} pattern={pattern} ribbonColor={ribbonColor.color} progress={progress} />
         <Steps key={`${kind} ${ribbon}`} steps={wrapped.steps} progress={progress} onProgress={setProgress} />

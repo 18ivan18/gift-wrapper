@@ -23,7 +23,7 @@ export default function GiftRows({ gifts, choices, shown, full, onShow, onCount 
     const top = row.offsetTop - box.offsetTop;
     if (top < box.scrollTop) box.scrollTop = top;
     else if (top + row.offsetHeight > box.scrollTop + box.clientHeight) box.scrollTop = top + row.offsetHeight - box.clientHeight;
-  }, [shown, gifts.length]);
+  }, [gifts[shown].id]); // not its place, or taking another gift off would move the list away from there
 
   return (
     <ul className="gifts" ref={list}>
