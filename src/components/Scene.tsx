@@ -135,6 +135,8 @@ function createScene(host: HTMLElement): Api {
     });
   };
   controls.addEventListener('change', render);
+  // A phone may take the graphics away from an app in the background. Once they are back, nothing is drawn until something asks for it.
+  renderer.domElement.addEventListener('webglcontextrestored', render);
 
   /** Wide enough for the flat sheet at first, then closing in on the gift. */
   const fit = () => {
