@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { keepLast, startQuery } from '../lib/app';
 import { FIELDS, isValid, PAPER_FIELDS, perField, SHAPES, START, type Field, type Shape } from '../lib/form';
 import { cmUp } from '../lib/format';
 import { choiceOf, countOf, layOutAll, MAX_GIFTS, nameOf, ribbonsToBuy, type Gift } from '../lib/gifts';
@@ -21,7 +22,7 @@ const LINK_DELAY = 400;
 const isPaper = (field: Field) => PAPER_FIELDS.some((f) => f === field);
 
 export default function Station() {
-  const [start] = useState(() => readList(location.search));
+  const [start] = useState(() => readList(startQuery(location.search)));
   /** Gifts have an id of their own, as their place on the list changes. */
   const nextId = useRef(start.gifts.length);
   const [gifts, setGifts] = useState(() => start.gifts.map((g, id) => ({ ...g, id })));
@@ -109,9 +110,16 @@ export default function Station() {
     const said = gifts.map((g, i) => ({ ...g, way: choices[i].way === choices[i].ways[0] ? null : choices[i].way.id, ribbon: choices[i].ribbon }));
     return writeList({ gifts: said, shown, paper, pattern: pattern.id });
   }, [gifts, choices, shown, paper, pattern]);
+  /** The query it opened with, until something is changed: just looking at a link does not replace one's own last gifts. */
+  const untouched = useRef<string | null>(query);
   useEffect(() => {
     if (query === location.search) return;
-    const timer = setTimeout(() => history.replaceState(history.state, '', location.pathname + query + location.hash), LINK_DELAY);
+    const timer = setTimeout(() => {
+      history.replaceState(history.state, '', location.pathname + query + location.hash);
+      if (query === untouched.current) return;
+      untouched.current = null;
+      keepLast(query);
+    }, LINK_DELAY);
     return () => clearTimeout(timer);
   }, [query]);
 
