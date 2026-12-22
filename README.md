@@ -10,11 +10,21 @@ The address bar always holds a link to the gift you typed in, for example `?shap
 
 **Add another gift** starts a list: every gift has its own shape, sizes, way to wrap it, ribbon and number of the same, and all share the roll, its pattern and the overlaps. The page then says how much roll and ribbon to buy, and draws all sheets on the roll so that they waste little of it. A list can have up to 40 gifts, and its link looks like `?roll=60&gift=box_30x20x10&gift=cylinder_8x12_band-red_x3&show=2`: shape, sizes, a way to wrap it if it is not the best one, the ribbon, and how many.
 
+## On your phone
+
+After the first visit it also works without a network. To open it like an app, add it to the home screen:
+
+- iPhone: open it in Safari, then Share, **Add to Home Screen**. Open it from the icon once while you are online, as iPhones keep an app's files apart from Safari's.
+- Android: open it in Chrome, then the menu, **Add to Home screen** or **Install app**.
+
+Opened from its icon, it starts with the gifts you last changed on that device. A link always shows what is in the link, and just looking at one does not replace your own gifts.
+
 ## Run it
 
     npm install
     npm run dev     # http://localhost:4321/gift-wrapper
     npm test
+    npm run build && npm run preview     # the real thing, offline too: http://localhost:4400/gift-wrapper
 
 Built with Astro, React and three.js, with no backend. Every push to `main` is tested and deployed to GitHub Pages.
 
@@ -76,6 +86,8 @@ With several gifts, the sheets are laid out on one roll. They may be turned by 9
 
 The app does not change how a gift is wrapped to make the list shorter, as the 3D view would then change whenever another gift does. Instead, each way to wrap a gift shows what the whole list would take with it.
 
+To work offline, a service worker keeps all files of a build on the device. The page always opens from there, and the browser then looks for a new version in the background: it is fetched whole, checked against the hashes from its build, and shown the next time the page is opened. An app that is never closed looks again whenever you come back to it, and moves on to a new version after an hour in the background.
+
 - `src/lib/sheet.ts`: the paper calculator
 - `src/lib/fold.ts` (box), `src/lib/diagonal.ts` (box, diagonally), `src/lib/roll.ts` (cylinder), `src/lib/bottle.ts` (bottle, on top of the cylinder) and `src/lib/pouch.ts` (soft): the fold lines, and where the paper is at every moment
 - `src/lib/ribbon.ts`: the ribbon's length, and its shape while it is tied
@@ -85,4 +97,6 @@ The app does not change how a gift is wrapped to make the list shorter, as the 3
 - `src/lib/gifts.ts`: a list of gifts, and what to buy for it
 - `src/lib/pack.ts`: laying out sheets on one roll
 - `src/lib/link.ts`: reading and writing the shareable link
+- `src/sw.js`: the service worker; `offline.mjs` gives it the list of files at the end of a build, and `src/lib/offline.ts` starts it
+- `src/lib/app.ts` and `src/pages/manifest.webmanifest.ts`: opening it from the home screen
 - `src/components/`: the 3D scene, cutting plans, list of gifts and step slider
